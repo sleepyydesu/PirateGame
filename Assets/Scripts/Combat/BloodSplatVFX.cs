@@ -4,6 +4,9 @@ using PirateGame.Combat;
 [RequireComponent(typeof(Health))]
 public class BloodSplatVFX : MonoBehaviour
 {
+    /// <summary>Global switch driven by the settings menu. Off = no splatter is spawned.</summary>
+    public static bool Enabled = true;
+
     [SerializeField] GameObject bloodSplatPrefab;
     [SerializeField] float vfxLifeTime = 2f;
     [SerializeField] private CameraShake cameraShake;
@@ -27,6 +30,10 @@ public class BloodSplatVFX : MonoBehaviour
 
     void HandleDamaged(DamageInfo info)
     {
+        if (!Enabled)
+        {
+            return;
+        }
         if (health.IsDead)
         {
             return;

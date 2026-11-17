@@ -75,7 +75,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 2deba9798fd78904f86198771ab7375e, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::DamageDealer
-  weaponLength: 0.93
+  weaponLength: 0.7
   weaponDamage: 10
   hitLayers:
     serializedVersion: 2

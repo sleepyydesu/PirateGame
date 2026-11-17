@@ -52,6 +52,16 @@ namespace PirateGame.Enemies
             public float repeatAttackWeight = 0.2f;
             [Min(0.1f)] public float minimumRecovery = 0.6f;
             [Range(0, 3)] public int maxExtensions = 1;
+
+            [Header("Health restored when this phase begins")]
+            [Tooltip("Regenerate the boss's health the moment this phase becomes active. Off by default.")]
+            public bool regenerateOnEnter;
+            [Tooltip("Restore the boss to full health instead of using the two amounts below.")]
+            public bool regenerateToFull;
+            [Tooltip("Flat health restored when the phase begins.")]
+            [Min(0f)] public float regenerateAmount;
+            [Tooltip("Extra health restored as a fraction of the maximum, added to the flat amount.")]
+            [Range(0f, 1f)] public float regenerateFraction;
         }
         [Serializable]
         public sealed class ActionAnimation
@@ -1606,6 +1616,7 @@ namespace PirateGame.Enemies
             else if (finished == State.PhaseTransition)
             {
                 phaseIndex = requestedPhase; // Stats change at completion, never halfway through the roar.
+                RegeneratePhaseHealth(CurrentPhase);
                 fatigue = 0f; fatigueOwed = false; poise = maxPoise;
                 recoveryUntil = Time.time + 0.7f; machine.Change(recover);
                 onPhaseTransitionFinished.Invoke();
@@ -1631,6 +1642,22 @@ namespace PirateGame.Enemies
             if (!IsInParryWindow || health.IsDead) return;
             machine.Change(stagger); // Stagger's enter owns Hit trigger for every interruption source.
         }
+        // Optional sustain when a phase begins: a flat amount, a fraction of the
+        // maximum, or a full restore. This is the phase-2 health increase.
+        private void RegeneratePhaseHealth(Phase phase)
+        {
+            if (phase == null || !phase.regenerateOnEnter || health == null || health.IsDead)
+                return;
+
+            float amount = phase.regenerateToFull
+                ? health.MaxHealth
+                : Mathf.Max(0f, phase.regenerateAmount) +
+                  Mathf.Max(0f, phase.regenerateFraction) * health.MaxHealth;
+
+            if (amount > 0f)
+                health.Heal(amount); // Health clamps at the maximum; the HUD shows the gain.
+        }
+
         private void HandleDamaged(DamageInfo info)
         {
             if (!configured || health.IsDead || CurrentState == State.Dead) return;

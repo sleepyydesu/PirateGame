@@ -2,6 +2,7 @@ using UnityEngine;
 using UnityEngine.AI;
 using PirateGame.Combat;
 using PirateGame.Progression;
+using PirateGame.PlayerV2;
 
 namespace PirateGame.Enemies
 {
@@ -38,9 +39,9 @@ namespace PirateGame.Enemies
     ///   (until events are wired, timing falls back to the inspector durations)
     /// </summary>
     [RequireComponent(typeof(NavMeshAgent))]
-    public class EnemyAI : MonoBehaviour
+    public class EnemyAI : MonoBehaviour, IIncomingDamageFilter
     {
-        public enum State { Idle, Patrol, Chase, Circle, Attack, Stagger, Return, Dead }
+        public enum State { Idle, Patrol, Chase, Circle, Attack, Stagger, Defend, Return, Dead }
 
         private enum AttackPhase { None, Windup, Impact, Recovery }
 
@@ -91,6 +92,10 @@ namespace PirateGame.Enemies
         [Tooltip("Sideways strafe speed while circling the player.")]
         [SerializeField] private float circleSpeed = 1.5f;
         [SerializeField] private float attackDamage = 10f;
+        [Tooltip("How far a landed hit shoves the player back.")]
+        [Min(0f)] private float attackKnockbackDistance = 0.9f;
+        [Tooltip("Seconds the knockback shove takes.")]
+        [Min(0.05f)] private float attackKnockbackSeconds = 0.22f;
         [Tooltip("Seconds of telegraph before the hit lands. This is the PARRY WINDOW.")]
         [SerializeField] private float attackWindupTime = 0.6f;
         [Tooltip("Seconds after the hit before the enemy can act again.")]
@@ -114,6 +119,50 @@ namespace PirateGame.Enemies
         [SerializeField] private int attackVariantCount = 3;
         [Tooltip("If true, damage is applied by AnimEvent_AttackImpact() on the attack clip instead of the windup timer.")]
         [SerializeField] private bool useAnimationEvents = false;
+
+        [Header("Defense")]
+        [Tooltip("Raise Enemy_Defense as a guard before a visible player attack, and control the knockback hits apply.")]
+        [SerializeField] private DefenseSettings defense = new DefenseSettings();
+
+        [System.Serializable]
+        public sealed class DefenseSettings
+        {
+            [Tooltip("Off keeps this enemy purely offensive: it never guards and takes no knockback.")]
+            public bool enabled = true;
+
+            [Header("Reaction")]
+            [Tooltip("Player attacks noticed further away than this are ignored.")]
+            [Min(0.1f)] public float noticeDistance = 3.6f;
+            [Tooltip("How far off this enemy's facing the player can be and still be noticed.")]
+            [Range(1f, 180f)] public float sightHalfAngle = 85f;
+            [Tooltip("The player must be facing this enemy within this angle before it reacts.")]
+            [Range(1f, 180f)] public float playerAttackHalfAngle = 80f;
+            [Tooltip("Delay between seeing the attack and the guard coming up.")]
+            public Vector2 reactionSeconds = new Vector2(0.18f, 0.30f);
+            [Range(0f, 1f)] public float guardChance = 0.45f;
+
+            [Header("Guard")]
+            [Tooltip("How long the enemy holds the defense animation.")]
+            [Min(0.1f)] public float guardHoldSeconds = 0.85f;
+            [Tooltip("Safety net: if the Defend clip fires no AE_GuardOn within this many seconds, the guard is abandoned.")]
+            [Min(0.1f)] public float guardRaiseWatchdog = 0.65f;
+            [Tooltip("Seconds after the guard drops before it can be raised again.")]
+            [Min(0f)] public float guardCooldown = 1f;
+            [Tooltip("Hits arriving outside this angle around the enemy's facing are not blocked.")]
+            [Range(0f, 180f)] public float blockHalfAngle = 60f;
+            [Tooltip("Fraction of the damage that still gets through a successful block.")]
+            [Range(0f, 1f)] public float chipFraction = 0.05f;
+            [Tooltip("Scales both the guard push and the knockback for Heavy hits.")]
+            [Min(1f)] public float heavyMultiplier = 1.5f;
+
+            [Header("Push and knockback")]
+            [Tooltip("Distance the guard is shoved back when it absorbs a hit.")]
+            [Min(0f)] public float guardPushDistance = 0.15f;
+            [Min(0.05f)] public float guardPushSeconds = 0.12f;
+            [Tooltip("Distance the enemy is knocked back by a hit that got through.")]
+            [Min(0f)] public float hitKnockbackDistance = 0.45f;
+            [Min(0.05f)] public float hitKnockbackSeconds = 0.18f;
+        }
 
         // ---- public state (read by other systems / debugging) ----
         public State CurrentState { get; private set; } = State.Idle;
@@ -144,13 +193,25 @@ namespace PirateGame.Enemies
         private float tokenHoldTimer;
         private EnemyLoot loot;
 
+        // ---- defense / knockback ----
+        private PlayerCombat playerCombat;
+        private Transform combatOwner;
+        private uint observedAttackSerial;
+        private bool defendPending, guardActive, guardEverRaised;
+        private float defendAt, defendExpires, defendReadyAt;
+        private Vector3 pushDirection;
+        private float pushDistance, pushElapsed, pushDuration;
+
         // Animator parameter caching so missing parameters never spam warnings.
         private static readonly int SpeedParam = Animator.StringToHash("Speed");
         private static readonly int AttackParam = Animator.StringToHash("Attack");
         private static readonly int HitParam = Animator.StringToHash("Hit");
         private static readonly int ParriedParam = Animator.StringToHash("Parried");
         private static readonly int DieParam = Animator.StringToHash("Die");
+        private static readonly int DefendParam = Animator.StringToHash("Defend");
+        private static readonly int GuardingParam = Animator.StringToHash("Guarding");
         private static readonly int AttackVariantParam = Animator.StringToHash("AttackVariant");
+        private static readonly int DefendStateHash = Animator.StringToHash("Base Layer.Defend");
         private System.Collections.Generic.HashSet<int> animatorParams;
 
         // ================================================================ lifecycle
@@ -175,6 +236,7 @@ namespace PirateGame.Enemies
             {
                 health.OnDamaged += HandleDamaged;
                 health.OnDeath += HandleDeath;
+                health.InstallDamageFilter(this);;
             }
         }
 
@@ -188,6 +250,7 @@ namespace PirateGame.Enemies
             {
                 health.OnDamaged -= HandleDamaged;
                 health.OnDeath -= HandleDeath;
+                health.RemoveDamageFilter(this);;
             }
         }
 
@@ -215,6 +278,10 @@ namespace PirateGame.Enemies
 
             attackCooldownTimer -= Time.deltaTime;
 
+            TickDefenseIntent();
+            TickPush();
+            attackCooldownTimer -= Time.deltaTime;
+
             switch (CurrentState)
             {
                 case State.Idle:    TickIdle();    break;
@@ -223,6 +290,7 @@ namespace PirateGame.Enemies
                 case State.Circle:  TickCircle();  break;
                 case State.Attack:  TickAttack();  break;
                 case State.Stagger: TickStagger(); break;
+                case State.Defend:  TickDefend();  break;
                 case State.Return:  TickReturn();  break;
             }
 
@@ -239,6 +307,10 @@ namespace PirateGame.Enemies
                 case State.Attack:
                     attackPhase = AttackPhase.None;
                     crew.ReleaseAttackToken(this);
+                    break;
+                case State.Defend:
+                    guardActive = false;
+                    SetBool(GuardingParam, false);
                     break;
             }
 
@@ -297,6 +369,19 @@ namespace PirateGame.Enemies
                 case State.Stagger:
                     SetAgentStopped(true);
                     SetAgentAutoRotate(false);
+                    break;
+
+                case State.Defend:
+                    SetAgentStopped(true);
+                    SetAgentAutoRotate(false);
+                    crew.ReleaseAttackToken(this);
+                    guardEverRaised = false;
+                    guardActive = false;
+                    defendPending = false;
+                    defendReadyAt = Time.time + Mathf.Max(0.1f, defense.guardHoldSeconds) +
+                        Mathf.Max(0f, defense.guardCooldown);
+                    SetBool(GuardingParam, true);
+                    SetTrigger(DefendParam);
                     break;
 
                 case State.Return:
@@ -581,7 +666,18 @@ namespace PirateGame.Enemies
                 if (dist <= attackRange * 1.25f && inFront && playerHealth != null)
                 {
                     Vector3 approxHitPoint = player.position + Vector3.up * 1.2f; // roughly torso height
-                    playerHealth.TakeDamage(new DamageInfo(attackDamage, gameObject, approxHitPoint));
+                    DamageInfo info = new DamageInfo(attackDamage, gameObject, approxHitPoint);
+
+                    // Shove the player away from this enemy. PlayerCombat forwards this to
+                    // PlayerMotor, and scales it down itself when the player is blocking.
+                    Vector3 away = player.position - transform.position;
+                    away.y = 0f;
+                    if (away.sqrMagnitude < 0.0001f) away = transform.forward;
+                    info.KnockbackDirection = away.normalized;
+                    info.KnockbackDistance = Mathf.Max(0f, attackKnockbackDistance);
+                    info.KnockbackSeconds = Mathf.Max(0.05f, attackKnockbackSeconds);
+
+                    playerHealth.TakeDamage(info);
                 }
             }
         }
@@ -732,11 +828,227 @@ namespace PirateGame.Enemies
             }
         }
 
+        // ================================================================ defense
+
+        private float ReactionDelay()
+        {
+            float a = Mathf.Min(defense.reactionSeconds.x, defense.reactionSeconds.y);
+            float b = Mathf.Max(defense.reactionSeconds.x, defense.reactionSeconds.y);
+            return Random.Range(Mathf.Max(0.01f, a), Mathf.Max(0.02f, b));
+        }
+
+        /// <summary>Spots a newly started player attack and books a guard decision.</summary>
+        private void TickDefenseIntent()
+        {
+            if (!defense.enabled || player == null) return;
+
+            if (combatOwner != player)
+            {
+                combatOwner = player;
+                playerCombat = player.GetComponentInParent<PlayerCombat>();
+                if (playerCombat == null) playerCombat = player.GetComponentInChildren<PlayerCombat>();
+                observedAttackSerial = 0;
+            }
+
+            if (playerCombat == null || !playerCombat.Ready)
+            {
+                defendPending = false;
+                return;
+            }
+
+            if (playerCombat.IsAttackAnimationVisible &&
+                playerCombat.AttackSerial != observedAttackSerial)
+            {
+                observedAttackSerial = playerCombat.AttackSerial;
+                TryBookGuard();
+            }
+
+            if (!defendPending) return;
+
+            if (CurrentState != State.Chase && CurrentState != State.Circle)
+            {
+                defendPending = false;
+                return;
+            }
+
+            if (Time.time < defendAt) return;
+
+            // One roll per observed attack, never a new chance every frame.
+            defendPending = false;
+            if (playerCombat.AttackSerial != observedAttackSerial ||
+                !playerCombat.IsAttackAnimationVisible ||
+                Time.time > defendExpires || PlayerIsDead ||
+                DistanceToPlayer() > defense.noticeDistance)
+                return;
+
+            if (Random.value > Mathf.Clamp01(defense.guardChance)) return;
+            EnterState(State.Defend);
+        }
+
+        private void TryBookGuard()
+        {
+            if (CurrentState != State.Chase && CurrentState != State.Circle) return;
+            if (Time.time < defendReadyAt || PlayerIsDead) return;
+            if (DistanceToPlayer() > defense.noticeDistance || !CanSeePlayer()) return;
+
+            Vector3 towardPlayer = player.position - transform.position;
+            towardPlayer.y = 0f;
+            if (towardPlayer.sqrMagnitude < 0.001f) return;
+            if (Vector3.Angle(transform.forward, towardPlayer) > defense.sightHalfAngle) return;
+            if (Vector3.Angle(playerCombat.transform.forward, -towardPlayer) >
+                defense.playerAttackHalfAngle) return;
+
+            defendPending = true;
+            defendAt = Time.time + ReactionDelay();
+            defendExpires = Time.time + 0.8f;
+        }
+
+        private void TickDefend()
+        {
+            stateTimer += Time.deltaTime;
+
+            if (player != null && !PlayerIsDead) FaceTowards(player.position);
+
+            // Clip-driven: AE_GuardOn / AE_GuardOff on the Defend clip own the window.
+            if (!guardEverRaised && stateTimer >= Mathf.Max(0.1f, defense.guardRaiseWatchdog))
+            {
+                Debug.LogWarning("Enemy guard never raised: add an AE_GuardOn event to the Defend clip.", this);
+                EnterState(State.Circle);
+                return;
+            }
+
+            if (player == null || PlayerIsDead)
+            {
+                EnterState(State.Return);
+                return;
+            }
+
+            // guardHoldSeconds owns the whole defensive beat, clip length or not.
+            if (stateTimer >= Mathf.Max(0.1f, defense.guardHoldSeconds))
+                EnterState(State.Circle);
+        }
+
+        /// <summary>Animation event on the Defend clip: the guard is up and can absorb hits.</summary>
+        public void AE_GuardOn(AnimationEvent e)
+        {
+            if (!AcceptDefendEvent(e)) return;
+            guardActive = true;
+            guardEverRaised = true;
+        }
+
+        /// <summary>Animation event on the Defend clip: the guard is down again.</summary>
+        public void AE_GuardOff(AnimationEvent e)
+        {
+            if (!AcceptDefendEvent(e)) return;
+            guardActive = false;
+        }
+
+        // Only the Defend state may open or close the guard; a blended-out clip must not.
+        private bool AcceptDefendEvent(AnimationEvent e)
+        {
+            return isActiveAndEnabled && CurrentState == State.Defend && e != null &&
+                e.isFiredByAnimator && e.animatorStateInfo.fullPathHash == DefendStateHash;
+        }
+
+        // Health resolves this before HP changes. Never change the FSM in here.
+        public bool FilterIncoming(ref DamageInfo info)
+        {
+            if (!defense.enabled || CurrentState != State.Defend || !guardActive) return true;
+            if (info.WasBlocked) return true;
+
+            Vector3 source;
+            if (!TryDamageSource(info, out source)) return true;
+
+            Vector3 toward = source - transform.position;
+            toward.y = 0f;
+            if (toward.sqrMagnitude < 0.001f) return true;
+            if (Vector3.Angle(transform.forward, toward) > defense.blockHalfAngle) return true;
+
+            float strength = info.Reaction == HitReactionType.Heavy
+                ? Mathf.Max(1f, defense.heavyMultiplier) : 1f;
+
+            QueuePush(-toward.normalized,
+                defense.guardPushDistance * strength, defense.guardPushSeconds);
+            SetTrigger(DefendParam); // Replays the guard clip as the impact reaction.
+
+            info.WasBlocked = true;
+            info.Amount *= Mathf.Clamp01(defense.chipFraction);
+            return info.Amount > 0f;
+        }
+
+        private static bool TryDamageSource(DamageInfo info, out Vector3 source)
+        {
+            if (info.HasImpactOrigin) { source = info.ImpactOrigin; return true; }
+            if (info.Attacker != null) { source = info.Attacker.transform.position; return true; }
+            source = Vector3.zero;
+            return false;
+        }
+
+        private void ApplyHitKnockback(DamageInfo info)
+        {
+            if (!defense.enabled || defense.hitKnockbackDistance <= 0f) return;
+
+            Vector3 source;
+            if (!TryDamageSource(info, out source)) source = transform.position + transform.forward;
+            Vector3 direction = transform.position - source;
+            direction.y = 0f;
+            if (direction.sqrMagnitude < 0.001f) direction = -transform.forward;
+
+            float strength = info.Reaction == HitReactionType.Heavy
+                ? Mathf.Max(1f, defense.heavyMultiplier) : 1f;
+
+            QueuePush(direction.normalized,
+                defense.hitKnockbackDistance * strength, defense.hitKnockbackSeconds);
+        }
+
+        private bool HasPush => pushElapsed < pushDuration;
+
+        /// <summary>One shared shove for guard absorption and hit knockback.</summary>
+        private void QueuePush(Vector3 direction, float distance, float seconds)
+        {
+            direction.y = 0f;
+            if (distance <= 0f || direction.sqrMagnitude < 0.0001f) return;
+            pushDirection = direction.normalized;
+            pushDistance = distance;
+            pushDuration = Mathf.Max(0.05f, seconds);
+            pushElapsed = 0f;
+        }
+
+        private void TickPush()
+        {
+            if (!HasPush) return;
+            if (agent == null || !agent.enabled || !agent.isOnNavMesh)
+            {
+                pushElapsed = pushDuration;
+                return;
+            }
+
+            float before = pushElapsed / pushDuration;
+            pushElapsed = Mathf.Min(pushDuration, pushElapsed + Time.deltaTime);
+            float after = pushElapsed / pushDuration;
+            float progress = (1f - before) * (1f - before) - (1f - after) * (1f - after);
+            if (progress <= 0f) return;
+
+            Vector3 start = transform.position;
+            Vector3 target = start + pushDirection * (pushDistance * progress);
+            if (NavMesh.Raycast(start, target, out NavMeshHit edge, agent.areaMask)) target = edge.position;
+            Vector3 step = target - start;
+            step.y = 0f;
+            if (step.sqrMagnitude > 0.0000001f) agent.Move(step);
+        }
+
         // ================================================================ damage / death
 
         private void HandleDamaged(DamageInfo info)
         {
             if (CurrentState == State.Dead) return;
+
+            if (info.WasBlocked)
+            {
+                // The guard ate it: no hurt reaction, no stagger, guard stays up.
+                if (player != null) { lastKnownPlayerPos = player.position; lastSeenTimer = 0f; }
+                return;
+            }
 
             SetTrigger(HitParam);
 
@@ -757,6 +1069,8 @@ namespace PirateGame.Enemies
             // Light hit-stun (interrupts attacks that are still in windup).
             if (CurrentState != State.Attack || IsInParryWindow)
                 EnterState(State.Stagger);
+
+            ApplyHitKnockback(info);
         }
 
         private void HandleDeath()
@@ -841,6 +1155,11 @@ namespace PirateGame.Enemies
         private void SetFloat(int hash, float value)
         {
             if (HasParam(hash)) animator.SetFloat(hash, value);
+        }
+
+        private void SetBool(int hash, bool value)
+        {
+            if (HasParam(hash)) animator.SetBool(hash, value);
         }
 
         private void UpdateAnimator()

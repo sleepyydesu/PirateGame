@@ -3,9 +3,17 @@ using UnityEngine.UI;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using PirateGame.Combat;
+using PirateGame.UI.Editor;
 
 namespace PirateGame.UI.EditorTools
 {
+    /// <summary>
+    /// Builds a world-space enemy health bar over the selected enemy.
+    ///
+    /// The look itself lives in <see cref="PirateEnemyHealthBarStyler"/> so a bar created here is
+    /// identical to one restyled by the Style Enemy Health Bars command, and the thin forged plate
+    /// stays defined in exactly one place.
+    /// </summary>
     public static class CreateEnemyHealthBarUITool
     {
         private const string MenuPath =
@@ -86,7 +94,7 @@ namespace PirateGame.UI.EditorTools
             Camera gameCamera = FindGameCamera();
 
             // -------------------------------------------------
-            // 1. CREATE THE WORLD SPACE CANVAS
+            // 1. THE WORLD SPACE CANVAS
             // -------------------------------------------------
 
             GameObject canvasObject = new GameObject(
@@ -112,7 +120,10 @@ namespace PirateGame.UI.EditorTools
             canvasRect.localPosition = Vector3.zero;
             canvasRect.localRotation = Quaternion.identity;
             canvasRect.localScale = Vector3.one * 0.01f;
-            canvasRect.sizeDelta = new Vector2(180f, 18f);
+            canvasRect.sizeDelta = new Vector2(
+                PirateEnemyHealthBarStyler.BarWidth,
+                PirateEnemyHealthBarStyler.BarHeight
+            );
 
             Canvas canvas = canvasObject.GetComponent<Canvas>();
             canvas.renderMode = RenderMode.WorldSpace;
@@ -121,76 +132,7 @@ namespace PirateGame.UI.EditorTools
             canvas.sortingOrder = 0;
 
             // -------------------------------------------------
-            // 2. CREATE THE DARK BACKGROUND
-            // -------------------------------------------------
-
-            Image background = CreateImage(
-                "Background",
-                canvasObject.transform,
-                new Color(0.12f, 0.09f, 0.09f, 0.96f)
-            );
-
-            RectTransform backgroundRect =
-                background.rectTransform;
-
-            StretchToParent(
-                backgroundRect,
-                Vector2.zero,
-                Vector2.zero
-            );
-
-            // -------------------------------------------------
-            // DAMAGE TRAIL - RENDERS BEHIND THE RED HEALTH FILL
-            // -------------------------------------------------
-
-            Image damageTrail = CreateImage(
-                "DamageTrail",
-                canvasObject.transform,
-                new Color(1f, 0.62f, 0.12f, 1f) // Amber / gold
-            );
-
-            StretchToParent(
-                damageTrail.rectTransform,
-                new Vector2(2f, 2f),
-                new Vector2(-2f, -2f)
-            );
-
-            damageTrail.type = Image.Type.Filled;
-            damageTrail.fillMethod = Image.FillMethod.Horizontal;
-            damageTrail.fillOrigin = (int)Image.OriginHorizontal.Left;
-            damageTrail.fillAmount = 1f;
-            damageTrail.raycastTarget = false;
-
-            // -------------------------------------------------
-            // 3. CREATE THE RED HEALTH FILL
-            // -------------------------------------------------
-
-            Image fill = CreateImage(
-                "Fill",
-                canvasObject.transform,
-                new Color(0.80f, 0.12f, 0.12f, 1f)
-            );
-
-            RectTransform fillRect = fill.rectTransform;
-
-            // Slight inset leaves a dark border around the fill.
-            StretchToParent(
-                fillRect,
-                new Vector2(2f, 2f),
-                new Vector2(-2f, -2f)
-            );
-
-            fill.type = Image.Type.Filled;
-            fill.fillMethod = Image.FillMethod.Horizontal;
-            fill.fillOrigin = (int)Image.OriginHorizontal.Left;
-            fill.fillAmount = 1f;
-            fill.raycastTarget = false;
-
-            // Ensure the fill renders above the background.
-            fill.transform.SetAsLastSibling();
-
-            // -------------------------------------------------
-            // 4. ADD THE RUNTIME HEALTH BAR CONTROLLER
+            // 2. THE BAR ITSELF
             // -------------------------------------------------
 
             EnemyHealthBar healthBar =
@@ -213,18 +155,6 @@ namespace PirateGame.UI.EditorTools
                 serializedBar, "targetCamera", gameCamera
             );
 
-            SetObjectReference(
-                serializedBar, "worldCanvas", canvas
-            );
-
-            SetObjectReference(
-                serializedBar, "healthFill", fill
-            );
-
-            SetObjectReference(
-                serializedBar, "damageTrailFill", damageTrail
-            );
-
             SetFloat(
                 serializedBar, "damageTrailDelay", 0.2f
             );
@@ -242,6 +172,13 @@ namespace PirateGame.UI.EditorTools
             );
 
             serializedBar.ApplyModifiedProperties();
+
+            // Paints the forged plate, the recessed channel and both fills, and
+            // re-points healthFill / damageTrailFill / worldCanvas at the new art.
+            PirateEnemyHealthBarStyler.Apply(
+                canvasObject,
+                PirateEnemyHealthBarStyler.EnsureArt()
+            );
 
             // Record prefab overrides when working on a prefab instance.
             if (PrefabUtility.IsPartOfPrefabInstance(health.gameObject))
@@ -276,67 +213,6 @@ namespace PirateGame.UI.EditorTools
         // -----------------------------------------------------
         // HELPER METHODS
         // -----------------------------------------------------
-
-        private static Image CreateImage(
-            string objectName,
-            Transform parent,
-            Color color)
-        {
-            GameObject imageObject = new GameObject(
-                objectName,
-                typeof(RectTransform),
-                typeof(CanvasRenderer),
-                typeof(Image)
-            );
-
-            Undo.RegisterCreatedObjectUndo(
-                imageObject,
-                $"Create {objectName}"
-            );
-
-            Undo.SetTransformParent(
-                imageObject.transform,
-                parent,
-                $"Parent {objectName}"
-            );
-
-            RectTransform rect =
-                imageObject.GetComponent<RectTransform>();
-
-            rect.localScale = Vector3.one;
-            rect.localRotation = Quaternion.identity;
-
-            Image image = imageObject.GetComponent<Image>();
-
-            // Assign Unity's built-in UI sprite so Image.Type.Filled works.
-            Sprite uiSprite =
-                AssetDatabase.GetBuiltinExtraResource<Sprite>(
-                    "UI/Skin/UISprite.psd"
-                );
-
-            if (uiSprite != null)
-            {
-                image.sprite = uiSprite;
-            }
-
-            image.color = color;
-            image.raycastTarget = false;
-
-            return image; ;
-        }
-
-        private static void StretchToParent(
-            RectTransform rect,
-            Vector2 offsetMin,
-            Vector2 offsetMax)
-        {
-            rect.anchorMin = Vector2.zero;
-            rect.anchorMax = Vector2.one;
-            rect.pivot = new Vector2(0.5f, 0.5f);
-            rect.offsetMin = offsetMin;
-            rect.offsetMax = offsetMax;
-            rect.localScale = Vector3.one;
-        }
 
         private static Camera FindGameCamera()
         {

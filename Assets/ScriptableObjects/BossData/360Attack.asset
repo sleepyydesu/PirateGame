@@ -49,6 +49,8 @@ MonoBehaviour:
   isProjectileAttack: 0
   projectilePrefab: {fileID: 0}
   projectileSpeedRange: {x: 12, y: 18}
+  projectileFlightSound: {fileID: 0}
+  projectileFlightSoundVolume: 1
   projectileRollOffsetDegrees: 0
   projectileAimHeight: 1
   parryable: 0

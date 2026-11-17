@@ -26,12 +26,21 @@ namespace PirateGame.PlayerV2
         [Min(0.01f)] public float maximumInvulnerableSeconds = 0.30f;
         [Range(0f, 1f)] public float blockedDamageFraction = 0.25f;
         [Range(0f, 180f)] public float blockHalfAngle = 60f;
-        public float staggerWatchdog = 2f, equipWatchdogPerPart = 3f;
+        public float staggerWatchdog = 2f;
+
+        [Tooltip("Safety net for the draw/sheath state: give up after this many seconds without AE_ActionComplete.")]
+        [UnityEngine.Serialization.FormerlySerializedAs("equipWatchdogPerPart")]
+        public float equipWatchdog = 3f;
+
         public UnityEvent onBlocked = new UnityEvent(), onDodged = new UnityEvent();
         [Header("Incoming hurt animations")]
         public HitReactionAnimation[] hurtAnimations = new HitReactionAnimation[0];
 
         private string selectedHurtPath = "Damage Layer.Player_Damage";
+
+        // Draw and sheath are a single clip each now, so the state names carry no part index.
+        private const string DrawStatePath = "Arms Layer.PlayerDrawSword1";
+        private const string SheathStatePath = "Arms Layer.PlayerSheath1";
 
         private float selectedHurtWatchdog = 2f;
         private int selectedHurtLayer = 3;
@@ -83,7 +92,6 @@ namespace PirateGame.PlayerV2
         private bool invulnerable;
         private float dodgeRemaining;
         private float age, recoveryAge, invulnerableStarted, nextDodgeTime;
-        private int equipPart;
         private bool drawTarget;
         private Vector3 dodgeDirection, attackDirection;
         public bool IsFree => Kind == PlayerActionKind.Free;
@@ -126,7 +134,7 @@ namespace PirateGame.PlayerV2
                     ? (recovering ? 1f : 0f)
                     : attack.Definition.movementScale) :
 
-            Kind == PlayerActionKind.Block ? 0.3f :
+            Kind == PlayerActionKind.Block ? 0f :
 
             Kind == PlayerActionKind.Stagger
                 ? (selectedHurtLayer == 0 ? 0f : 0.15f) :
@@ -138,7 +146,7 @@ namespace PirateGame.PlayerV2
             Kind == PlayerActionKind.Heal ? 2 :
             recovering ? -1 :
             Kind == PlayerActionKind.Attack ? attack.Definition.layer :
-            Kind == PlayerActionKind.Block ? 2 :
+            Kind == PlayerActionKind.Block ? 1 :
             Kind == PlayerActionKind.Equip ? 2 :
             Kind == PlayerActionKind.Stagger ? selectedHurtLayer :
             Kind == PlayerActionKind.Dodge ? 0 :
@@ -161,9 +169,8 @@ namespace PirateGame.PlayerV2
             }
             if (lightAttack == null || !ValidateAttack(lightAttack) || !ValidateAttack(specialAttack) ||
                 !ValidateAttack(thrustAttack) || !ValidateAttack(specialAttack2)) return false;
-            string[] paths = { "Base Layer.Combat_Roll", "Arms Layer.Combat_Defense", "Damage Layer.Player_Damage",
-                "Damage Layer.Player_BlockHit", "Arms Layer.PlayerDrawSword1", "Arms Layer.PlayerDrawSword2",
-                "Arms Layer.PlayerSheath1", "Arms Layer.PlayerSheath2" };
+            string[] paths = { "Base Layer.Combat_Roll", "Combat Layer.Combat_Defense", "Damage Layer.Player_Damage",
+                "Damage Layer.Player_BlockHit", DrawStatePath, SheathStatePath };
             foreach (string path in paths)
             {
                 int layer = path.StartsWith("Base") ? 0 : path.StartsWith("Combat") ? 1 : path.StartsWith("Arms") ? 2 : 3;
@@ -340,6 +347,8 @@ namespace PirateGame.PlayerV2
             {
                 if (!Motor.Crouched && Potion.CanUse)
                     Machine.Request(Healing, 45);
+                else if (Potion != null && Potion.RemainingCharges <= 0)
+                    Potion.NotifyEmptyAttempt();
 
                 return;
             }
@@ -508,7 +517,7 @@ namespace PirateGame.PlayerV2
                 Machine.Request(Free, 10);
             }
         }
-        public void BeginBlock() { Animation.Begin(2, "Arms Layer.Combat_Defense"); }
+        public void BeginBlock() { Animation.Begin(1, "Combat Layer.Combat_Defense"); }
         public void TickBlock()
         {
             if (Input.Has(PlayerCommand.Roll) && Time.time >= nextDodgeTime)
@@ -527,24 +536,18 @@ namespace PirateGame.PlayerV2
         }
         public void BeginEquip()
         {
-            drawTarget = !Weapon.Drawn; equipPart = 1; PlayEquipPart();
-        }
-        private void PlayEquipPart()
-        {
-            completion = false; age = 0f;
-            Animation.Begin(2, "Arms Layer." + (drawTarget ? "PlayerDrawSword" : "PlayerSheath") + equipPart);
+            drawTarget = !Weapon.Drawn;
+            completion = false;
+            age = 0f;
+            Animation.Begin(2, drawTarget ? DrawStatePath : SheathStatePath);
         }
         public void TickEquip()
         {
-            if (Animation.Faulted || age >= equipWatchdogPerPart)
+            if (Animation.Faulted || age >= equipWatchdog)
             { Debug.LogWarning("Equip event contract failed; keeping actual attachment state.", this); Machine.Request(Free, 10); return; }
             if (!completion) return;
-            if (equipPart == 1) { equipPart = 2; PlayEquipPart(); }
-            else
-            {
-                if (Weapon.Drawn != drawTarget) Debug.LogWarning("Equip completed without AE_Equip handoff.", this);
-                Machine.Request(Free, 10);
-            }
+            if (Weapon.Drawn != drawTarget) Debug.LogWarning("Equip completed without AE_Equip handoff.", this);
+            Machine.Request(Free, 10);
         }
         private HitReactionAnimation FindHurtAnimation(
             HitReactionType requested)
@@ -873,6 +876,14 @@ namespace PirateGame.PlayerV2
 
             if (health.IsDead || Kind == PlayerActionKind.Dead)
                 return;
+
+            // A hit reaction drives the same arm bones the slash crescent is recorded
+            // from, and knockback translates the blade outright. Close the cut before
+            // either can feed the reaction into the fitted arc (which bends the
+            // crescent along the reaction path), and so the next attack starts a fresh
+            // trail instead of inheriting this one. This also covers the flinch path
+            // below, which returns without reaching Cleanup().
+            Weapon.Close();
 
             if (info.KnockbackDistance > 0f)
             {

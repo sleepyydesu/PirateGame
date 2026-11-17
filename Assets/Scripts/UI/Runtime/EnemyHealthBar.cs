@@ -8,6 +8,12 @@ namespace PirateGame.UI
     [DisallowMultipleComponent]
     public sealed class EnemyHealthBar : MonoBehaviour
     {
+        /// <summary>
+        /// Global switch driven by the settings menu. Every enemy bar reads this every frame, so
+        /// turning the bars off is instant and needs no per-enemy wiring.
+        /// </summary>
+        public static bool BarsEnabled = true;
+
         [Header("Enemy")]
         [Tooltip("Enemy root or transform that the health bar follows.")]
         [SerializeField] private Transform followTarget;
@@ -181,9 +187,9 @@ namespace PirateGame.UI
                 );
             }
 
-            // Preserve the existing option to hide the bar on death.
-            if (worldCanvas != null && hideWhenDead)
-                worldCanvas.enabled = current > 0f;
+            // Hide on death (optional) and honour the global visibility setting.
+            if (worldCanvas != null)
+                worldCanvas.enabled = BarsEnabled && (!hideWhenDead || current > 0f);
         }
 
         private void UpdateDamageTrail()

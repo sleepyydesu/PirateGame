@@ -1,0 +1,206 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &5093085270338984360
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 714539114853945493}
+  - component: {fileID: 3627509403344766574}
+  m_Layer: 0
+  m_Name: Arena Atmosphere
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &714539114853945493
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5093085270338984360}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 6.58262, y: 0.5, z: 0.07617}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &3627509403344766574
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5093085270338984360}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e16ef10b5ecedd44482ad84ee49b0701, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ArenaAtmosphereController
+  moonLight: {fileID: 0}
+  backLight: {fileID: 0}
+  fillLight: {fileID: 0}
+  cameraFill: {fileID: 0}
+  volume: {fileID: 0}
+  eclipseGlowRenderer: {fileID: 0}
+  mistParticles: {fileID: 0}
+  emberParticles: {fileID: 0}
+  bossHealth: {fileID: 0}
+  bossAI: {fileID: 0}
+  cameraShake: {fileID: 0}
+  introDuration: 3
+  phaseTwoDuration: 2
+  defeatDuration: 4
+  calmDuration: 2
+  useUnscaledTime: 1
+  autoResolveReferences: 1
+  lightningColor: {r: 0.72, g: 0.85, b: 1, a: 1}
+  lightningSkyBoost: 1.6
+  periodicLightning: 1
+  lightningGapJitter: {x: 0.55, y: 1.7}
+  lightningPeakRange: {x: 1.6, y: 4.2}
+  lightningDurationRange: {x: 0.14, y: 0.34}
+  lightningShakeRange: {x: 0.04, y: 0.16}
+  calm:
+    moonIntensity: 0.55
+    moonColor: {r: 0.46, g: 0.58, b: 0.72, a: 1}
+    backLightIntensity: 0
+    backLightColor: {r: 1, g: 0.42, b: 0.16, a: 1}
+    fillIntensity: 4
+    cameraFillIntensity: 7
+    cameraFillColor: {r: 0.72, g: 0.8, b: 0.95, a: 1}
+    fogColor: {r: 0.1, g: 0.15, b: 0.2, a: 1}
+    fogDensity: 0.009
+    ambientIntensity: 1.4
+    ambientColor: {r: 0.13, g: 0.21, b: 0.33, a: 1}
+    skyTint: {r: 0.09, g: 0.14, b: 0.21, a: 1}
+    skyExposure: 0.65
+    postExposure: 0.3
+    contrast: 0
+    saturation: 0
+    bloomIntensity: 0.65
+    bloomTint: {r: 1, g: 1, b: 1, a: 1}
+    bloomThreshold: 0.95
+    vignetteIntensity: 0.16
+    vignetteColor: {r: 0, g: 0, b: 0, a: 1}
+    vignetteSmoothness: 0.55
+    splitShadows: {r: 0.227, g: 0.373, b: 0.471, a: 1}
+    splitHighlights: {r: 1, g: 0.69, b: 0.439, a: 1}
+    splitBalance: 0
+    chromaticAberration: 0.02
+    filmGrain: 0.05
+    eclipseColor: {r: 1, g: 0.42, b: 0.16, a: 1}
+    eclipseGlow: 1
+    mistRate: 4
+    emberRate: 6
+    lightningRate: 0.6
+    lightningIntensity: 1
+  combat:
+    moonIntensity: 0.65
+    moonColor: {r: 0.44, g: 0.56, b: 0.7, a: 1}
+    backLightIntensity: 90
+    backLightColor: {r: 1, g: 0.42, b: 0.16, a: 1}
+    fillIntensity: 8
+    cameraFillIntensity: 13
+    cameraFillColor: {r: 0.7, g: 0.78, b: 0.92, a: 1}
+    fogColor: {r: 0.12, g: 0.16, b: 0.2, a: 1}
+    fogDensity: 0.011
+    ambientIntensity: 1.45
+    ambientColor: {r: 0.13, g: 0.21, b: 0.31, a: 1}
+    skyTint: {r: 0.1, g: 0.13, b: 0.18, a: 1}
+    skyExposure: 0.6
+    postExposure: 0.5
+    contrast: 4
+    saturation: 6
+    bloomIntensity: 1.05
+    bloomTint: {r: 1, g: 1, b: 1, a: 1}
+    bloomThreshold: 0.85
+    vignetteIntensity: 0.22
+    vignetteColor: {r: 0, g: 0, b: 0, a: 1}
+    vignetteSmoothness: 0.52
+    splitShadows: {r: 0.18, g: 0.32, b: 0.44, a: 1}
+    splitHighlights: {r: 1, g: 0.72, b: 0.46, a: 1}
+    splitBalance: 0
+    chromaticAberration: 0.08
+    filmGrain: 0.1
+    eclipseColor: {r: 1, g: 0.42, b: 0.16, a: 1}
+    eclipseGlow: 2.4
+    mistRate: 9
+    emberRate: 30
+    lightningRate: 4
+    lightningIntensity: 1.1
+  phaseTwo:
+    moonIntensity: 0.6
+    moonColor: {r: 0.37789246, g: 0.5424787, b: 0.7283019, a: 1}
+    backLightIntensity: 93
+    backLightColor: {r: 1, g: 0.23287672, b: 0, a: 1}
+    fillIntensity: 5
+    cameraFillIntensity: 20
+    cameraFillColor: {r: 0.78, g: 0.8, b: 0.88, a: 1}
+    fogColor: {r: 0.17, g: 0.08, b: 0.058, a: 1}
+    fogDensity: 0.005
+    ambientIntensity: 1.1
+    ambientColor: {r: 0.195, g: 0.12, b: 0.11, a: 1}
+    skyTint: {r: 0.2, g: 0.1, b: 0.085, a: 1}
+    skyExposure: 0.28
+    postExposure: 0.2
+    contrast: 4
+    saturation: 6
+    bloomIntensity: 1.25
+    bloomTint: {r: 1, g: 0.86, b: 0.78, a: 1}
+    bloomThreshold: 0.85
+    vignetteIntensity: 0.1
+    vignetteColor: {r: 0.055, g: 0.012, b: 0.01, a: 1}
+    vignetteSmoothness: 0.5
+    splitShadows: {r: 0.2, g: 0.13, b: 0.14, a: 1}
+    splitHighlights: {r: 1, g: 0.72, b: 0.5, a: 1}
+    splitBalance: -6
+    chromaticAberration: 0.08
+    filmGrain: 0.1
+    eclipseColor: {r: 1, g: 0.3, b: 0.12, a: 1}
+    eclipseGlow: 3.5
+    mistRate: 7
+    emberRate: 45
+    lightningRate: 10
+    lightningIntensity: 1.15
+  defeated:
+    moonIntensity: 0.6
+    moonColor: {r: 0.7, g: 0.7, b: 0.66, a: 1}
+    backLightIntensity: 0
+    backLightColor: {r: 1, g: 0.42, b: 0.16, a: 1}
+    fillIntensity: 5
+    cameraFillIntensity: 9
+    cameraFillColor: {r: 0.8, g: 0.84, b: 0.9, a: 1}
+    fogColor: {r: 0.21960786, g: 0.21960786, b: 0.21960786, a: 1}
+    fogDensity: 0.011
+    ambientIntensity: 1.4
+    ambientColor: {r: 0.21960786, g: 0.21960786, b: 0.21960786, a: 1}
+    skyTint: {r: 0.21960786, g: 0.21960786, b: 0.21960786, a: 1}
+    skyExposure: 0.72
+    postExposure: 0.45
+    contrast: 3
+    saturation: -8
+    bloomIntensity: 0.8
+    bloomTint: {r: 1, g: 1, b: 1, a: 1}
+    bloomThreshold: 0.9
+    vignetteIntensity: 0.14
+    vignetteColor: {r: 0, g: 0, b: 0, a: 1}
+    vignetteSmoothness: 0.56
+    splitShadows: {r: 0.24, g: 0.3, b: 0.38, a: 1}
+    splitHighlights: {r: 0.95, g: 0.82, b: 0.62, a: 1}
+    splitBalance: 0
+    chromaticAberration: 0
+    filmGrain: 0.06
+    eclipseColor: {r: 1, g: 0.42, b: 0.16, a: 1}
+    eclipseGlow: 0.7
+    mistRate: 5
+    emberRate: 2
+    lightningRate: 0.5
+    lightningIntensity: 0.8

@@ -20,11 +20,38 @@ namespace PirateGame.Quests
         public float WeaponDamageMultiplier => 1f + weaponDamageBonus;
         public event Action Changed;
 
-        private void Awake() => Instance = this;
+        private void Awake()
+        {
+            Instance = this;
+            RestoreFromSave();
+            SaveSystem.BeforeSave += CaptureToSave; // written at torches / boss kills only
+        }
 
         private void OnDestroy()
         {
             if (Instance == this) Instance = null;
+            SaveSystem.BeforeSave -= CaptureToSave;
+            if (SaveSystem.ShouldCaptureOnUnload) CaptureToSave(SaveSystem.Data);
+        }
+
+        private void RestoreFromSave()
+        {
+            UpgradesSaveData save = SaveSystem.Data.upgrades;
+            if (!save.hasData) return;
+            weaponDamageBonus = save.weaponDamageBonus;
+            shopDiscounts.Clear();
+            foreach (ShopDiscountSave d in save.shopDiscounts)
+                if (d != null && !string.IsNullOrEmpty(d.shopId)) shopDiscounts[d.shopId] = Mathf.Clamp(d.discount, 0f, 0.9f);
+        }
+
+        private void CaptureToSave(SaveData data)
+        {
+            UpgradesSaveData save = data.upgrades;
+            save.hasData = true;
+            save.weaponDamageBonus = weaponDamageBonus;
+            save.shopDiscounts = new List<ShopDiscountSave>();
+            foreach (var kv in shopDiscounts)
+                save.shopDiscounts.Add(new ShopDiscountSave { shopId = kv.Key, discount = kv.Value });
         }
 
         // EquipmentSystem spawns the sword in Awake, so Start is safe.

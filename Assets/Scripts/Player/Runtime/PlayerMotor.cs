@@ -7,6 +7,8 @@ namespace PirateGame.PlayerV2
         [SerializeField] private Transform movementCamera;
         [Tooltip("Solid world only. Exclude all player colliders and trigger hurtboxes.")]
         [SerializeField] private LayerMask world;
+        [Tooltip("Optional illustrated map whose world X/Z bounds restrict all player movement.")]
+        [SerializeField] private IllustratedWorldMapController playableMap;
         public float runSpeed = 5f, sprintSpeed = 8f, crouchSpeed = 2f;
         public float acceleration = 35f, deceleration = 45f, airAcceleration = 10f;
         public float turnRate = 720f, gravity = -24f, jumpHeight = 1.1f;
@@ -188,7 +190,7 @@ namespace PirateGame.PlayerV2
                        push.magnitude;
             }
 
-            CollisionFlags flags = capsule.Move(
+            CollisionFlags flags = MoveCapsule(
                 (horizontal + Vector3.up * VerticalSpeed) * dt + push);
 
             if (pushed && (flags & CollisionFlags.Sides) != 0)
@@ -206,7 +208,28 @@ namespace PirateGame.PlayerV2
         public void ApplyRootTranslation(Vector3 delta)
         {
             if (!capsule.enabled) return;
-            delta.y = 0f; capsule.Move(delta); // Gravity already ran in Step; only authored horizontal delta is added.
+            delta.y = 0f; MoveCapsule(delta); // Gravity already ran in Step; only authored horizontal delta is added.
+        }
+        private CollisionFlags MoveCapsule(Vector3 delta)
+        {
+            if (playableMap != null)
+            {
+                Vector3 start = transform.position;
+                Vector3 desired = start + delta;
+                Vector3 constrained = playableMap.ConstrainToPlayableArea(desired);
+
+                if (constrained.x != desired.x || constrained.z != desired.z)
+                {
+                    Vector3 velocity = HorizontalVelocity;
+                    if (constrained.x != desired.x) velocity.x = 0f;
+                    if (constrained.z != desired.z) velocity.z = 0f;
+                    HorizontalVelocity = velocity;
+                }
+
+                delta = constrained - start;
+            }
+
+            return capsule.Move(delta);
         }
         public void ResetMotion()
         {

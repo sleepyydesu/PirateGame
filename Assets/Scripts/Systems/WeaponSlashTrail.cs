@@ -39,6 +39,8 @@ public sealed class WeaponSlashTrail : MonoBehaviour
 
     [Header("Optional shared profile")]
     [SerializeField] SlashTrailProfile profile;
+    [Tooltip("Shared profile asset. Overrides the inline profile and the Look fields above.")]
+    [SerializeField] SlashTrailProfileAsset profileAsset;
 
     SwordSlashRibbon ribbon;
     Transform resolvedBase;
@@ -71,26 +73,38 @@ public sealed class WeaponSlashTrail : MonoBehaviour
         if (ribbon == null)
             ribbon = gameObject.AddComponent<SwordSlashRibbon>();
 
-        if (profile != null)
+        if (profileAsset != null)
         {
-            ribbon.ConfigureProfile(
-                resolvedBase,
-                resolvedTip,
-                profile,
-                ribbonMaterial);
+            // A shared asset owns the whole look, colour included.
+            profile = profileAsset.Profile;
         }
         else
         {
-            ribbon.Configure(
-                resolvedBase,
-                resolvedTip,
-                ribbonMaterial,
-                ribbonColor,
-                trailDuration,
-                sampleDistance,
-                bladeWidth,
-                maxSamples);
+            if (profile == null)
+            {
+                profile = new SlashTrailProfile
+                {
+                    color = ribbonColor,
+                    lifetime = Mathf.Max(0.01f, trailDuration),
+                    sampleDistance = Mathf.Max(0.001f, sampleDistance),
+                    maxSamples = Mathf.Clamp(maxSamples, 8, 96),
+                    bladeWidthMultiplier = Mathf.Max(0.01f, bladeWidth),
+                    midSwingBulge = 0.16f,
+                    endTaper = 0.24f,
+                    maxEmissionTime = Mathf.Max(0.05f, maxEmissionTime)
+                };
+            }
+
+            // The inspector 'Look' colour is authoritative. A serialized profile left with a
+            // black colour would multiply the entire crescent to zero.
+            profile.color = ribbonColor;
         }
+
+        ribbon.ConfigureProfile(
+            resolvedBase,
+            resolvedTip,
+            profile,
+            ribbonMaterial);
     }
 
     /// <summary>Call from an Animation Event at the start of the visible cut.</summary>
@@ -99,20 +113,7 @@ public sealed class WeaponSlashTrail : MonoBehaviour
         if (ribbon == null)
             return;
 
-        if (profile != null)
-        {
-            ribbon.BeginSlash(
-                resolvedBase,
-                resolvedTip,
-                profile);
-        }
-        else
-        {
-            ribbon.BeginSlash(
-                resolvedBase,
-                resolvedTip,
-                BuildLegacyProfile());
-        }
+        ribbon.BeginSlash(resolvedBase, resolvedTip, profile);
     }
 
     /// <summary>Call from an Animation Event at the end of the visible cut.</summary>
@@ -128,33 +129,17 @@ public sealed class WeaponSlashTrail : MonoBehaviour
     public void BeginSlash() => Begin();
     public void EndSlash() => End();
 
-    /// <summary>Optional combat hook for parry or impact feedback.</summary>
+    /// <summary>Stops the active trail when a parry or impact interrupts the swing.</summary>
     public void NotifyParryOrImpact()
     {
         ribbon?.NotifyBladeImpact();
+        ribbon?.EndSlash();
     }
 
     /// <summary>Immediately removes all trails, including fading ones.</summary>
     public void CancelTrail()
     {
         ribbon?.CancelAndClear();
-    }
-
-    SlashTrailProfile BuildLegacyProfile()
-    {
-        return new SlashTrailProfile
-        {
-            color = ribbonColor,
-            width = 1f,
-            lifetime = Mathf.Max(0.01f, trailDuration),
-            sampleDistance = Mathf.Max(0.001f, sampleDistance),
-            maxSamples = Mathf.Clamp(maxSamples, 8, 96),
-            bladeWidthMultiplier = Mathf.Max(0.01f, bladeWidth),
-            midSwingBulge = 0.28f,
-            endTaper = 0.18f,
-            maxEmissionTime = Mathf.Max(0.05f, maxEmissionTime),
-            useUnscaledTime = false
-        };
     }
 
     Transform FindChildByName(string childName)

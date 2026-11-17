@@ -59,9 +59,9 @@ public class EquipmentSystem : MonoBehaviour
     [SerializeField, Min(0.001f)]
     float slashRibbonSampleDistance = 0.025f;
 
-    [Tooltip("Values above 1 expand the sampled blade span.")]
-    [SerializeField, Min(0.01f)]
-    float slashRibbonBladeWidth = 1.25f;
+    [Tooltip("Thickness of the slash trail crescent, in world units.")]
+    [SerializeField, Min(0.001f)]
+    float slashRibbonBladeWidth = 0.18f;
 
     [SerializeField, Min(8)]
     int slashRibbonMaxSamples = 40;
@@ -72,6 +72,7 @@ public class EquipmentSystem : MonoBehaviour
 
     ParticleSystem Trail;
     SwordSlashRibbon slashRibbon;
+    bool trailOpen;
 
     void Awake()
     {
@@ -142,6 +143,7 @@ public class EquipmentSystem : MonoBehaviour
     public void SheathWeapon()
     {
         // A sheathe can interrupt an attack before its End event fires.
+        trailOpen = false;
         slashRibbon?.CancelAndClear();
 
         if (Trail != null)
@@ -158,6 +160,13 @@ public class EquipmentSystem : MonoBehaviour
 
     public void StartTrail()
     {
+        // AE_HitboxOn (PlayerWeaponBridge.Open) and StartSlashVFX both arrive during the
+        // same attack, so this used to open two ribbon slots for one cut.
+        if (trailOpen)
+            return;
+
+        trailOpen = true;
+
         if (Trail != null)
             Trail.Play();
 
@@ -169,6 +178,10 @@ public class EquipmentSystem : MonoBehaviour
         if (Trail != null)
             Trail.Stop();
 
+        if (!trailOpen)
+            return;
+
+        trailOpen = false;
         slashRibbon?.End();
     }
 

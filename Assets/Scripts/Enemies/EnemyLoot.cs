@@ -13,7 +13,7 @@ namespace PirateGame.Progression
         [SerializeField, Min(0)] private int doubloonsDrop = 10;
         [SerializeField, Min(0)] private int experienceDrop = 25;
 
-        [Tooltip("Assign the player's PlayerProgression component.")]
+        [Tooltip("Assign the player's PlayerProgression component. Left empty, the Player-tagged object is used.")]
         [SerializeField] private PlayerProgression playerProgression;
 
         private bool lootDropped;
@@ -23,6 +23,10 @@ namespace PirateGame.Progression
         {
             if (lootDropped)
                 return;
+
+            // An enemy prefab cannot reference a scene object, so resolve at payout time.
+            if (playerProgression == null)
+                playerProgression = ResolvePlayerProgression();
 
             if (playerProgression == null)
             {
@@ -34,6 +38,12 @@ namespace PirateGame.Progression
             // Set this before invoking gameplay events to guard against re-entrant/double death calls.
             lootDropped = true;
             playerProgression.AwardLoot(doubloonsDrop, experienceDrop);
+        }
+
+        private static PlayerProgression ResolvePlayerProgression()
+        {
+            GameObject taggedPlayer = GameObject.FindGameObjectWithTag("Player");
+            return taggedPlayer != null ? taggedPlayer.GetComponent<PlayerProgression>() : null;
         }
 
         private void OnValidate()

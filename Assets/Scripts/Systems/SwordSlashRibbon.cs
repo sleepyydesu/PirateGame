@@ -2,877 +2,558 @@ using System;
 using UnityEngine;
 using UnityEngine.Rendering;
 
-/// <summary>Reusable visual profile for a procedural weapon slash.</summary>
 [Serializable]
 public sealed class SlashTrailProfile
 {
-    [ColorUsage(true, true)]
-    public Color color = new Color(0.72f, 0.92f, 1f, 1f);
-
-    [Tooltip("Scales the sampled blade span in addition to Blade Width Multiplier.")]
-    [Min(0.1f)]
-    public float width = 1f;
-
-    [Min(0.01f)]
-    public float lifetime = 0.16f;
-
-    [Min(0.001f)]
-    public float sampleDistance = 0.018f;
-
-    [Range(8, 96)]
-    public int maxSamples = 90;
-
-    [Min(0.001f)]
-    public float bladeWidthMultiplier = 1f;
-
-    [Range(0f, 1f)]
-    public float midSwingBulge = 0.22f;
-
-    [Range(0f, 0.45f)]
-    public float endTaper = 0.2f;
-
-    [Min(0.01f)]
-    public float maxEmissionTime = 1.2f;
-
+    [ColorUsage(true, true)] public Color color = new Color(.72f, .92f, 1f, 1f);
+    [Tooltip("Thickness of the slash band, in world units.")]
+    [Min(.001f)] public float width = .18f;
+    [Min(.01f)] public float lifetime = .16f;
+    [Min(.001f)] public float sampleDistance = .015f;
+    [Range(8, 96)] public int maxSamples = 48;
+    [Min(.01f)] public float bladeWidthMultiplier = 1f;
+    [Range(0f, 1f)] public float midSwingBulge = .2f;
+    [Range(.01f, .45f)] public float endTaper = .2f;
+    [Tooltip("Bows the crescent sideways, in world units. Sign picks the direction.")]
+    [Range(-1.5f, 1.5f)] public float curveBulge = .45f;
+    [Min(.05f)] public float maxEmissionTime = 1.2f;
     public bool useUnscaledTime;
+    public float uvScrollSpeed;
 
-    [Tooltip("Optional shader UV detail scrolling speed.")]
-    public float uvScrollSpeed = 0f;
+    public static SlashTrailProfile PlayerDefault() => new SlashTrailProfile {
+        color = new Color(.58f, .86f, 1f, 1f), width = .18f, lifetime = .22f,
+        sampleDistance = .008f, maxSamples = 96, bladeWidthMultiplier = 1f,
+        midSwingBulge = .1f, endTaper = .28f, curveBulge = .45f, maxEmissionTime = .9f
+    };
 
-    public static SlashTrailProfile PlayerDefault()
-    {
-        return new SlashTrailProfile
-        {
-            color = new Color(0.58f, 0.86f, 1f, 1f),
-            width = 1f,
-            lifetime = 0.15f,
-            sampleDistance = 0.015f,
-            maxSamples = 40,
-            bladeWidthMultiplier = 1f,
-            midSwingBulge = 0.18f,
-            endTaper = 0.22f,
-            maxEmissionTime = 0.9f,
-            useUnscaledTime = false,
-            uvScrollSpeed = 0f
-        };
-    }
-
-    public static SlashTrailProfile BossDefault()
-    {
-        return new SlashTrailProfile
-        {
-            color = new Color(1f, 0.28f, 0.12f, 1f),
-            width = 1.12f,
-            lifetime = 0.22f,
-            sampleDistance = 0.025f,
-            maxSamples = 48,
-            bladeWidthMultiplier = 1.08f,
-            midSwingBulge = 0.28f,
-            endTaper = 0.18f,
-            maxEmissionTime = 1.8f,
-            useUnscaledTime = false,
-            uvScrollSpeed = 0f
-        };
-    }
+    public static SlashTrailProfile BossDefault() => new SlashTrailProfile {
+        color = new Color(1f, .28f, .12f, 1f), width = .2f,
+        lifetime = .3f, sampleDistance = .01f, maxSamples = 96,
+        bladeWidthMultiplier = 1f, midSwingBulge = .16f,
+        endTaper = .24f, curveBulge = .55f, maxEmissionTime = 1.2f
+    };
 }
 
-/// <summary>
-/// Shared player/boss slash renderer.
-///
-/// Samples blade base and tip in world space and generates a procedural
-/// ribbon mesh. Finished slashes remain in world space and fade independently.
-///
-/// Attach to the weapon or character. Start and stop emission using animation
-/// events or the public combat API.
-/// </summary>
+/// <summary>Smooth world-space sword slash ribbons with independent fading trails.</summary>
 [DisallowMultipleComponent]
 public sealed class SwordSlashRibbon : MonoBehaviour
 {
-    [Header("Shared renderer")]
+    [Header("Material")]
     [SerializeField] Material ribbonMaterial;
     [SerializeField] SlashTrailProfile defaultProfile;
+    [Tooltip("Optional shared profile asset. Takes priority over the inline profile above.")]
+    [SerializeField] SlashTrailProfileAsset profileAsset;
+    [SerializeField, Range(1, 8)] int initialPoolSize = 3;
+    [SerializeField, Range(8, 96)] int poolMaxSamples = 72;
+    [SerializeField] string shaderName = "PirateGame/Procedural Slash Additive";
+    [SerializeField, Range(2, 6)] int subdivisionsPerSample = 4;
 
-    [SerializeField, Range(1, 8)]
-    int initialPoolSize = 3;
-
-    [SerializeField, Range(8, 96)]
-    int poolMaxSamples = 48;
-
-    [SerializeField]
-    string shaderName = "PirateGame/Procedural Slash Additive";
-
-    sealed class TrailSlot
+    sealed class Slot
     {
-        public GameObject gameObject;
+        public GameObject go;
         public Mesh mesh;
         public MeshRenderer renderer;
-
-        public Vector3[] vertices;
+        public Vector3[] bases, tips, vertices;
+        public Vector3[] smoothBases, smoothTips;
         public Vector2[] uvs;
         public Color[] colors;
         public int[] triangles;
-
-        public Vector3[] bases;
-        public Vector3[] tips;
-        public float[] sampleTimes;
-
+        public float[] times;
         public int count;
-        public bool emitting;
-        public bool occupied;
-
-        public float startedAt;
-        public float endedAt;
-        public float lastEmitAt;
-
-        public Transform bladeBase;
-        public Transform bladeTip;
+        public bool emitting, occupied;
+        public float startedAt, endedAt, lastEmitAt;
+        public Transform bladeBase, bladeTip;
         public SlashTrailProfile profile;
     }
 
-    TrailSlot[] slots;
-
+    Slot[] slots;
+    /// <summary>1-2-1 low-pass passes applied to the sampled path before it is lofted.</summary>
+    const int PathSmoothingPasses = 2;
     Material runtimeMaterial;
-    MaterialPropertyBlock propertyBlock;
-
-    Transform configuredBase;
-    Transform configuredTip;
+    MaterialPropertyBlock block;
+    Transform configuredBase, configuredTip;
     SlashTrailProfile configuredProfile;
-
-    /// <summary>
-    /// Raised at the current blade tip when combat code reports an impact.
-    /// The system does not create spark effects itself.
-    /// </summary>
     public event Action<Vector3> BladeImpactPoint;
 
     void Awake()
     {
-        if (defaultProfile == null)
-            defaultProfile = SlashTrailProfile.PlayerDefault();
-
+        if (profileAsset != null) defaultProfile = profileAsset.Profile;
+        if (defaultProfile == null) defaultProfile = SlashTrailProfile.PlayerDefault();
         EnsureMaterial();
         EnsurePool(Mathf.Max(1, initialPoolSize));
     }
 
-    /// <summary>
-    /// Legacy-compatible configuration used by EquipmentSystem.
-    /// Existing calls to Configure(...) can remain unchanged.
-    /// </summary>
-    public void Configure(
-        Transform baseTransform,
-        Transform tipTransform,
-        Material material,
-        Color color,
-        float trailDuration,
-        float sampleDistance,
-        float widthMultiplier,
-        int maximumSamples)
+    // Legacy API used by EquipmentSystem.
+    public void Configure(Transform baseTransform, Transform tipTransform, Material material,
+        Color color, float trailDuration, float sampleDistance, float widthMultiplier, int maximumSamples)
     {
         configuredBase = baseTransform;
         configuredTip = tipTransform;
-
-        if (material != null)
-            ribbonMaterial = material;
-
-        configuredProfile = new SlashTrailProfile
-        {
-            color = color,
-            width = 1f,
-            lifetime = Mathf.Max(0.01f, trailDuration),
-            sampleDistance = Mathf.Max(0.001f, sampleDistance),
+        if (material != null) ribbonMaterial = material;
+        configuredProfile = new SlashTrailProfile {
+            color = color, lifetime = Mathf.Max(.01f, trailDuration),
+            sampleDistance = Mathf.Max(.001f, sampleDistance),
             maxSamples = Mathf.Clamp(maximumSamples, 8, 96),
-            bladeWidthMultiplier = Mathf.Max(0.01f, widthMultiplier),
-            midSwingBulge = 0.2f,
-            endTaper = 0.2f,
-            maxEmissionTime = 1.5f,
-            useUnscaledTime = false
+            bladeWidthMultiplier = 1f,
+            // widthMultiplier is the trail's thickness in world units (EquipmentSystem's
+            // slashRibbonBladeWidth), so feed it straight through as the band width.
+            width = Mathf.Max(.001f, widthMultiplier),
+            midSwingBulge = .25f, endTaper = .2f, curveBulge = .45f, maxEmissionTime = 1.5f
         };
-
         EnsureMaterial();
         EnsurePool(Mathf.Max(1, initialPoolSize));
     }
 
-    /// <summary>Configure the shared renderer with an explicit profile.</summary>
-    public void ConfigureProfile(
-        Transform baseTransform,
-        Transform tipTransform,
-        SlashTrailProfile profile,
-        Material material = null)
+    public void ConfigureProfile(Transform baseTransform, Transform tipTransform,
+        SlashTrailProfile profile, Material material = null)
     {
         configuredBase = baseTransform;
         configuredTip = tipTransform;
-
-        configuredProfile = profile != null
-            ? profile
-            : defaultProfile;
-
-        if (material != null)
-            ribbonMaterial = material;
-
+        configuredProfile = profile != null ? profile : defaultProfile;
+        if (material != null) ribbonMaterial = material;
         EnsureMaterial();
         EnsurePool(Mathf.Max(1, initialPoolSize));
     }
 
-    /// <summary>
-    /// Starts a new slash. An older fading slash is not cleared.
-    /// </summary>
-    public void BeginSlash(
-        Transform bladeBase,
-        Transform bladeTip,
-        SlashTrailProfile profile)
+public void BeginSlash(Transform bladeBase, Transform bladeTip, SlashTrailProfile profile)
     {
         if (bladeBase == null || bladeTip == null)
         {
-            Debug.LogWarning(
-                $"{name}: BeginSlash requires blade base and tip transforms.",
-                this);
+            Debug.LogWarning($"{name}: BeginSlash needs blade base and tip transforms.", this);
             return;
+        }
+
+        // Animation events are broadcast to every component on the GameObject, so a clip
+        // that fires 'Begin' reaches both WeaponSlashTrail and this component. One slot per
+        // component keeps a single cut from producing two crescents.
+        if (slots != null)
+        {
+            for (int i = 0; i < slots.Length; i++)
+                if (slots[i] != null && slots[i].emitting) return;
         }
 
         EnsureMaterial();
         EnsurePool(Mathf.Max(1, initialPoolSize));
-
-        SlashTrailProfile chosen =
-            profile != null
-                ? profile
-                : configuredProfile != null
-                    ? configuredProfile
-                    : defaultProfile;
-
-        TrailSlot slot = AcquireSlot();
-
-        if (slot == null)
-            return;
+        SlashTrailProfile chosen = profile != null ? profile :
+            (configuredProfile != null ? configuredProfile : defaultProfile);
+        Slot slot = AcquireSlot();
+        if (slot == null) return;
 
         slot.bladeBase = bladeBase;
         slot.bladeTip = bladeTip;
         slot.profile = chosen;
-
         slot.count = 0;
-        slot.emitting = true;
-        slot.occupied = true;
-
+        slot.emitting = slot.occupied = true;
         slot.startedAt = Now(chosen);
         slot.endedAt = slot.startedAt;
         slot.lastEmitAt = float.NegativeInfinity;
-
         slot.mesh.Clear(false);
         slot.renderer.enabled = true;
-        slot.gameObject.SetActive(true);
-
+        slot.go.SetActive(true);
         AddSample(slot, slot.startedAt, true);
     }
 
-    /// <summary>
-    /// Ends the newest active slash.
-    /// Older slashes continue fading independently.
-    /// </summary>
     public void EndSlash()
     {
-        if (slots == null)
-            return;
-
-        TrailSlot newest = null;
-
-        for (int i = 0; i < slots.Length; i++)
-        {
-            TrailSlot candidate = slots[i];
-
-            if (candidate == null ||
-                !candidate.occupied ||
-                !candidate.emitting)
-            {
-                continue;
-            }
-
-            if (newest == null ||
-                candidate.startedAt >= newest.startedAt)
-            {
-                newest = candidate;
-            }
-        }
-
-        if (newest == null)
-            return;
+        if (slots == null) return;
+        Slot newest = null;
+        foreach (Slot s in slots)
+            if (s != null && s.occupied && s.emitting &&
+                (newest == null || s.startedAt >= newest.startedAt)) newest = s;
+        if (newest == null) return;
 
         float now = Now(newest.profile);
-
-        if (newest.bladeBase != null &&
-            newest.bladeTip != null)
-        {
-            AddSample(newest, now, true);
-        }
-
+        if (newest.bladeBase != null && newest.bladeTip != null) AddSample(newest, now, true);
         newest.emitting = false;
         newest.endedAt = now;
-
-        // Release the animated transforms. The sampled points are now frozen.
-        newest.bladeBase = null;
-        newest.bladeTip = null;
+        newest.bladeBase = newest.bladeTip = null;
     }
 
-    /// <summary>Animation-event-friendly wrappers.</summary>
-    public void SlashStart()
-    {
-        BeginSlash(
-            configuredBase,
-            configuredTip,
-            configuredProfile);
-    }
-
+    public void SlashStart() => BeginSlash(configuredBase, configuredTip, configuredProfile);
     public void SlashEnd() => EndSlash();
-
-    // Compatibility with the original SwordSlashRibbon API.
     public void Begin() => SlashStart();
     public void End() => SlashEnd();
 
-    /// <summary>
-    /// Call from combat code after a parry or impact.
-    /// Subscribe to BladeImpactPoint to spawn separate spark VFX.
-    /// </summary>
     public void NotifyBladeImpact()
     {
         Transform tip = configuredTip;
-
         if (tip == null && slots != null)
-        {
-            for (int i = slots.Length - 1; i >= 0; i--)
-            {
-                if (slots[i] != null &&
-                    slots[i].bladeTip != null)
-                {
-                    tip = slots[i].bladeTip;
-                    break;
-                }
-            }
-        }
-
-        if (tip != null)
-            BladeImpactPoint?.Invoke(tip.position);
+            for (int i = slots.Length - 1; i >= 0; --i)
+                if (slots[i] != null && slots[i].bladeTip != null) { tip = slots[i].bladeTip; break; }
+        if (tip != null) BladeImpactPoint?.Invoke(tip.position);
     }
 
-    /// <summary>
-    /// Immediately clears all active and fading trails.
-    /// Use on death, disabling, cancellation, or sheathing.
-    /// </summary>
     public void CancelAndClear()
     {
-        if (slots == null)
-            return;
-
-        for (int i = 0; i < slots.Length; i++)
-            ResetSlot(slots[i]);
+        if (slots == null) return;
+        foreach (Slot s in slots) ResetSlot(s);
     }
 
     void LateUpdate()
     {
-        if (slots == null)
-            return;
-
-        for (int i = 0; i < slots.Length; i++)
+        if (slots == null) return;
+        foreach (Slot s in slots)
         {
-            TrailSlot slot = slots[i];
+            if (s == null || !s.occupied) continue;
+            float now = Now(s.profile);
 
-            if (slot == null || !slot.occupied)
-                continue;
-
-            float now = Now(slot.profile);
-
-            if (slot.emitting)
+            if (s.emitting)
             {
-                float emissionAge = now - slot.startedAt;
-
-                // Safety watchdog: an interrupted animation cannot emit forever.
-                if (emissionAge >= slot.profile.maxEmissionTime)
+                if (now - s.startedAt >= s.profile.maxEmissionTime || s.bladeBase == null || s.bladeTip == null)
                 {
-                    slot.emitting = false;
-                    slot.endedAt = now;
-                    slot.bladeBase = null;
-                    slot.bladeTip = null;
+                    s.emitting = false;
+                    s.endedAt = now;
+                    s.bladeBase = s.bladeTip = null;
                 }
-                else if (slot.bladeBase != null &&
-                         slot.bladeTip != null)
-                {
-                    TryAddSample(slot, now);
-                }
-                else
-                {
-                    slot.emitting = false;
-                    slot.endedAt = now;
-                    slot.bladeBase = null;
-                    slot.bladeTip = null;
-                }
+                else TryAddSample(s, now);
             }
 
-            RebuildMesh(slot, now);
+            Rebuild(s, now);
+            if (!s.emitting && now - s.endedAt >= Mathf.Max(.01f, s.profile.lifetime)) ResetSlot(s);
+        }
+    }
 
-            if (!slot.emitting &&
-                now - slot.endedAt >= slot.profile.lifetime)
+    void TryAddSample(Slot s, float now)
+    {
+        if (s.count == 0) { AddSample(s, now, true); return; }
+        int last = s.count - 1;
+        float moved = Mathf.Max(Vector3.Distance(s.bases[last], s.bladeBase.position),
+                                Vector3.Distance(s.tips[last], s.bladeTip.position));
+        // Distance-based sampling plus a 90 Hz fallback reduces gaps during quick swings.
+        if (moved >= s.profile.sampleDistance || now - s.lastEmitAt >= 1f / 90f)
+            AddSample(s, now, false);
+    }
+
+    void AddSample(Slot s, float now, bool force)
+    {
+        if (s.bladeBase == null || s.bladeTip == null) return;
+        int capacity = Mathf.Clamp(s.profile.maxSamples, 8, s.bases.Length);
+        if (s.count >= capacity)
+        {
+            Array.Copy(s.bases, 1, s.bases, 0, capacity - 1);
+            Array.Copy(s.tips, 1, s.tips, 0, capacity - 1);
+            Array.Copy(s.times, 1, s.times, 0, capacity - 1);
+            s.count = capacity - 1;
+        }
+
+        Vector3 b = s.bladeBase.position, t = s.bladeTip.position;
+        // A blade transform that has been driven non-finite (NaN bone, killed rig, bad
+        // root motion) would poison every subsequent sample and vertex. Reject it here so
+        // the corruption never enters the trail at all.
+        if (!IsFinite(b) || !IsFinite(t)) return;
+        if (!force && s.count > 0 &&
+            Vector3.Distance(s.bases[s.count - 1], b) < .0001f &&
+            Vector3.Distance(s.tips[s.count - 1], t) < .0001f) return;
+
+        // Store the true blade positions. The band's thickness is applied when the mesh
+        // is built, so the recorded sweep is never distorted by the width setting.
+        s.bases[s.count] = b;
+        s.tips[s.count] = t;
+        s.times[s.count] = now;
+        s.count++;
+        s.lastEmitAt = now;
+    }
+
+    void Rebuild(Slot s, float now)
+    {
+        if (s.count < 2) { s.mesh.Clear(false); return; }
+
+        int steps = Mathf.Max(2, subdivisionsPerSample);
+        int pairs = (s.count - 1) * steps + 1;
+        int vertexCount = pairs * 2;
+        int triangleCount = (pairs - 1) * 12;
+        float life = Mathf.Max(.01f, s.profile.lifetime);
+
+        float edge = Mathf.Clamp(s.profile.endTaper, .01f, .45f);
+        int last = s.count - 1;
+        // World-unit thickness of the band, independent of the weapon's length.
+        float bandWidth = Mathf.Max(.001f, s.profile.width * s.profile.bladeWidthMultiplier);
+
+        // Samples arrive once per frame and therefore carry the rig's per-frame jitter, so a
+        // curve threaded straight through them reproduces that jitter - which is what reads
+        // as a zigzag rather than a smooth arc. Low-pass the path first, pinning both ends
+        // so the crescent still starts and finishes on the recorded blade positions.
+        SmoothPath(s.bases, s.smoothBases, s.count, PathSmoothingPasses);
+        SmoothPath(s.tips, s.smoothTips, s.count, PathSmoothingPasses);
+
+        // Bow along whichever side the path already curves, so a positive curveBulge always
+        // DEEPENS the crescent instead of flattening it. The direction is the perpendicular
+        // offset of the middle sample from the chord; a dead-straight stroke falls back to
+        // the averaged blade axis, which is the other in-plane perpendicular.
+        Vector3 chord = s.smoothBases[last] - s.smoothBases[0];
+        Vector3 bulgeDir = Vector3.zero;
+        if (chord.sqrMagnitude > 1e-8f)
+        {
+            Vector3 chordDir = chord.normalized;
+            Vector3 toMid = s.smoothBases[s.count / 2] - s.smoothBases[0];
+            bulgeDir = toMid - chordDir * Vector3.Dot(toMid, chordDir);
+        }
+        if (bulgeDir.sqrMagnitude < 1e-8f)
+        {
+            for (int k = 0; k < s.count; k++)
             {
-                ResetSlot(slot);
+                Vector3 blade = s.smoothTips[k] - s.smoothBases[k];
+                float bladeLen = blade.magnitude;
+                if (bladeLen > 1e-5f) bulgeDir += blade / bladeLen;
             }
-        }
-    }
-
-    void TryAddSample(TrailSlot slot, float now)
-    {
-        if (slot.count == 0)
-        {
-            AddSample(slot, now, true);
-            return;
-        }
-
-        int last = slot.count - 1;
-
-        float baseMovement = Vector3.Distance(
-            slot.bases[last],
-            slot.bladeBase.position);
-
-        float tipMovement = Vector3.Distance(
-            slot.tips[last],
-            slot.bladeTip.position);
-
-        float movement = Mathf.Max(baseMovement, tipMovement);
-
-        // A time-based minimum sampling frequency helps preserve curved paths
-        // even when individual frames move the blade only a small distance.
-        if (movement >= slot.profile.sampleDistance ||
-            now - slot.lastEmitAt >= 1f / 60f)
-        {
-            AddSample(slot, now, false);
-        }
-    }
-
-    void AddSample(TrailSlot slot, float now, bool force)
-    {
-        if (slot.bladeBase == null ||
-            slot.bladeTip == null)
-        {
-            return;
-        }
-
-        int capacity = Mathf.Clamp(
-            slot.profile.maxSamples,
-            8,
-            slot.bases.Length);
-
-        if (slot.count >= capacity)
-        {
-            // Fixed-size history buffer: shift samples without allocating.
-            Array.Copy(
-                slot.bases, 1,
-                slot.bases, 0,
-                capacity - 1);
-
-            Array.Copy(
-                slot.tips, 1,
-                slot.tips, 0,
-                capacity - 1);
-
-            Array.Copy(
-                slot.sampleTimes, 1,
-                slot.sampleTimes, 0,
-                capacity - 1);
-
-            slot.count = capacity - 1;
-        }
-
-        if (!force && slot.count > 0)
-        {
-            int last = slot.count - 1;
-
-            if (Vector3.Distance(
-                    slot.bases[last],
-                    slot.bladeBase.position) < 0.0001f &&
-                Vector3.Distance(
-                    slot.tips[last],
-                    slot.bladeTip.position) < 0.0001f)
+            if (chord.sqrMagnitude > 1e-8f)
             {
-                return;
+                Vector3 chordDir = chord.normalized;
+                bulgeDir -= chordDir * Vector3.Dot(bulgeDir, chordDir);
             }
         }
+        bulgeDir = bulgeDir.sqrMagnitude > 1e-8f ? bulgeDir.normalized : Vector3.zero;
 
-        Vector3 b = slot.bladeBase.position;
-        Vector3 t = slot.bladeTip.position;
-
-        Vector3 center = (b + t) * 0.5f;
-
-        // Expand or contract the sampled blade span around its center.
-        float bladeScale = Mathf.Max(
-            0.01f,
-            slot.profile.bladeWidthMultiplier *
-            slot.profile.width);
-
-        slot.bases[slot.count] =
-            center + (b - center) * bladeScale;
-
-        slot.tips[slot.count] =
-            center + (t - center) * bladeScale;
-
-        slot.sampleTimes[slot.count] = now;
-
-        slot.count++;
-        slot.lastEmitAt = now;
-    }
-
-    void RebuildMesh(TrailSlot slot, float now)
-    {
-        if (slot.count < 2)
+        // Loft the crescent along the swept path of the blade POINT (SwordTrailPoint, the
+        // far end 0.70 from the hand) - the outermost path the swing produces, and the one
+        // that reads as the sword's curve. Give it a thin tunable thickness across the
+        // blade axis so the band always lies in the swing plane. The centripetal Catmull-Rom
+        // in Curve fills the gaps between samples, and subdivisionsPerSample subdivides it.
+        for (int i = 0; i < pairs; i++)
         {
-            slot.mesh.Clear(false);
-            return;
+            float f = i / (float)steps;                          // continuous sample index
+            int seg = Mathf.Min(Mathf.FloorToInt(f), last - 1);
+            float lt = f - seg;
+
+            Vector3 basePt = Curve(GetBase(s, seg - 1), GetBase(s, seg),
+                                   GetBase(s, seg + 1), GetBase(s, seg + 2), lt);
+            Vector3 tipPt = Curve(GetTip(s, seg - 1), GetTip(s, seg),
+                                  GetTip(s, seg + 1), GetTip(s, seg + 2), lt);
+
+            float u = pairs > 1 ? i / (float)(pairs - 1) : 0f;
+
+            // taper and bulge now only modulate the width the blade already gives us.
+            float taper = Mathf.Clamp01(Mathf.Min(u / edge, (1f - u) / edge));
+            taper *= taper * (3f - 2f * taper);
+            float bulge = 1f + s.profile.midSwingBulge * Mathf.Sin(u * Mathf.PI);
+            float wide = taper * bulge;
+
+            Vector3 spine = basePt + bulgeDir * (s.profile.curveBulge * Mathf.Sin(u * Mathf.PI));
+            Vector3 axis = tipPt - basePt;
+            float axisLen = axis.magnitude;
+            axis = axisLen > 1e-5f ? axis / axisLen : Vector3.up;
+            Vector3 halfVec = axis * (bandWidth * .5f * wide);
+
+            int v = i * 2;
+            s.vertices[v] = spine - halfVec;
+            s.vertices[v + 1] = spine + halfVec;
+            s.uvs[v] = new Vector2(u, 0f);
+            s.uvs[v + 1] = new Vector2(u, 1f);
+
+            // Age fade across the actual samples, interpolated between neighbours so the
+            // tail dissolves smoothly instead of stepping once per recorded sample.
+            float ageA = Mathf.Max(0f, now - s.times[seg]);
+            float ageB = Mathf.Max(0f, now - s.times[Mathf.Min(seg + 1, last)]);
+            float age = Mathf.Lerp(ageA, ageB, lt);
+            float ageFade = 1f - Mathf.Clamp01(age / life);
+            Color c = s.profile.color;
+            c.a *= ageFade * ageFade;
+            s.colors[v] = s.colors[v + 1] = c;
         }
 
-        int vertexCount = slot.count * 2;
-        int triangleCount = (slot.count - 1) * 12;
-
-        float ageAfterEnd = slot.emitting
-            ? 0f
-            : Mathf.Max(0f, now - slot.endedAt);
-
-        float timeFade = slot.emitting
-            ? 1f
-            : 1f - Mathf.Clamp01(
-                ageAfterEnd /
-                Mathf.Max(0.01f, slot.profile.lifetime));
-
-        for (int i = 0; i < slot.count; i++)
+        int tr = 0;
+        for (int i = 0; i < pairs - 1; i++)
         {
-            float u = i / (float)(slot.count - 1);
+            int a = i * 2, b = a + 1, c = a + 2, d = a + 3;
+            s.triangles[tr++] = a; s.triangles[tr++] = c; s.triangles[tr++] = b;
+            s.triangles[tr++] = b; s.triangles[tr++] = c; s.triangles[tr++] = d;
+            s.triangles[tr++] = b; s.triangles[tr++] = c; s.triangles[tr++] = a;
+            s.triangles[tr++] = d; s.triangles[tr++] = c; s.triangles[tr++] = b;
+        }
 
-            // Taper the beginning and end of the completed arc.
-            float taper = Mathf.Clamp01(
-                Mathf.Min(
-                    u / Mathf.Max(0.001f, slot.profile.endTaper),
-                    (1f - u) /
-                    Mathf.Max(0.001f, slot.profile.endTaper)));
+        // Final gate: never hand Unity a vertex buffer containing NaN or infinity.
+        if (!VerticesAreFinite(s.vertices, vertexCount)) { s.mesh.Clear(false); return; }
 
-            // Smoothstep prevents an abrupt change in ribbon width.
-            taper = taper * taper * (3f - 2f * taper);
+        s.mesh.Clear(false);
+        s.mesh.SetVertices(s.vertices, 0, vertexCount);
+        s.mesh.SetUVs(0, s.uvs, 0, vertexCount);
+        s.mesh.SetColors(s.colors, 0, vertexCount);
+        s.mesh.SetTriangles(s.triangles, 0, triangleCount, 0, false);
+        s.mesh.RecalculateBounds();
 
-            // The middle of the arc can be slightly fuller than its ends.
-            float bulge = 1f +
-                slot.profile.midSwingBulge *
-                Mathf.Sin(u * Mathf.PI);
+        if (block == null) block = new MaterialPropertyBlock();
+        s.renderer.GetPropertyBlock(block);
+        block.SetFloat("_UVScrollSpeed", s.profile.uvScrollSpeed);
+        s.renderer.SetPropertyBlock(block);
+    }
 
-            float sampleFade = 1f;
+    /// <summary>
+    /// Centripetal Catmull-Rom (Barry-Goldman, alpha = 0.5) through four samples. Passes
+    /// exactly through p1 at t=0 and p2 at t=1, which is what lets the lofted crescent sit on
+    /// the recorded blade positions. Centripetal knot spacing is used instead of the uniform
+    /// form because frame-rate sampling produces unevenly spaced points, and the uniform form
+    /// overshoots and folds into cusps on those - visible as sharp kinks along the arc.
+    /// </summary>
+    static Vector3 Curve(Vector3 p0, Vector3 p1, Vector3 p2, Vector3 p3, float t)
+    {
+        // Clamped neighbours at either end of the sample list can coincide with their
+        // neighbour, giving a zero-length knot span that the recursion would divide by.
+        float k0 = Mathf.Max(Mathf.Sqrt(Vector3.Distance(p0, p1)), 1e-4f);
+        float k1 = Mathf.Max(Mathf.Sqrt(Vector3.Distance(p1, p2)), 1e-4f);
+        float k2 = Mathf.Max(Mathf.Sqrt(Vector3.Distance(p2, p3)), 1e-4f);
 
-            if (!slot.emitting)
+        float t0 = 0f, t1 = k0, t2 = t1 + k1, t3 = t2 + k2;
+        float u = Mathf.Lerp(t1, t2, t);
+
+        Vector3 a1 = (t1 - u) / (t1 - t0) * p0 + (u - t0) / (t1 - t0) * p1;
+        Vector3 a2 = (t2 - u) / (t2 - t1) * p1 + (u - t1) / (t2 - t1) * p2;
+        Vector3 a3 = (t3 - u) / (t3 - t2) * p2 + (u - t2) / (t3 - t2) * p3;
+        Vector3 b1 = (t2 - u) / (t2 - t0) * a1 + (u - t0) / (t2 - t0) * a2;
+        Vector3 b2 = (t3 - u) / (t3 - t1) * a2 + (u - t1) / (t3 - t1) * a3;
+        return (t2 - u) / (t2 - t1) * b1 + (u - t1) / (t2 - t1) * b2;
+    }
+
+    /// <summary>
+    /// 1-2-1 low-pass over a sampled path with the first and last points pinned. Removes the
+    /// frame-to-frame wobble a swing picks up from the rig without shortening or reshaping the
+    /// overall arc.
+    /// </summary>
+    static void SmoothPath(Vector3[] source, Vector3[] target, int count, int passes)
+    {
+        if (target == null || count <= 0) return;
+        Array.Copy(source, target, count);
+        if (count < 3) return;
+
+        int limit = Mathf.Min(count - 1, target.Length - 1);
+        for (int p = 0; p < passes; p++)
+        {
+            Vector3 previous = target[0];
+            for (int i = 1; i < limit; i++)
             {
-                // Older sections dim slightly sooner after the swing ends.
-                float sampleAge = Mathf.Clamp01(
-                    ageAfterEnd /
-                    Mathf.Max(0.01f, slot.profile.lifetime)
-                    + (1f - u) * 0.2f);
-
-                sampleFade = 1f - sampleAge * 0.35f;
+                Vector3 current = target[i];
+                target[i] = (previous + current * 2f + target[i + 1]) * .25f;
+                previous = current;
             }
-
-            Color color = slot.profile.color;
-            color.a *= timeFade * taper * sampleFade;
-
-            int vertex = i * 2;
-
-            // Each pair represents the sampled blade edge.
-            // Connecting pairs forms the swept ribbon surface.
-            slot.vertices[vertex] = slot.bases[i];
-            slot.vertices[vertex + 1] = slot.tips[i];
-
-            slot.uvs[vertex] = new Vector2(u, 0f);
-            slot.uvs[vertex + 1] = new Vector2(u, 1f);
-
-            slot.colors[vertex] = color;
-            slot.colors[vertex + 1] = color;
         }
-
-        int triangleIndex = 0;
-
-        for (int i = 0; i < slot.count - 1; i++)
-        {
-            int a = i * 2;
-            int b = a + 1;
-            int c = a + 2;
-            int d = a + 3;
-
-            // Two triangles for the front and two for the back.
-            slot.triangles[triangleIndex++] = a;
-            slot.triangles[triangleIndex++] = c;
-            slot.triangles[triangleIndex++] = b;
-
-            slot.triangles[triangleIndex++] = b;
-            slot.triangles[triangleIndex++] = c;
-            slot.triangles[triangleIndex++] = d;
-
-            slot.triangles[triangleIndex++] = b;
-            slot.triangles[triangleIndex++] = c;
-            slot.triangles[triangleIndex++] = a;
-
-            slot.triangles[triangleIndex++] = d;
-            slot.triangles[triangleIndex++] = c;
-            slot.triangles[triangleIndex++] = b;
-        }
-
-        slot.mesh.Clear(false);
-
-        slot.mesh.SetVertices(
-            slot.vertices, 0, vertexCount);
-
-        slot.mesh.SetUVs(
-            0, slot.uvs, 0, vertexCount);
-
-        slot.mesh.SetColors(
-            slot.colors, 0, vertexCount);
-
-        slot.mesh.SetTriangles(
-            slot.triangles,
-            0,
-            triangleCount,
-            0,
-            false);
-
-        slot.mesh.RecalculateBounds();
-
-        if (propertyBlock == null)
-            propertyBlock = new MaterialPropertyBlock();
-
-        slot.renderer.GetPropertyBlock(propertyBlock);
-
-        propertyBlock.SetFloat(
-            "_UVScrollSpeed",
-            slot.profile.uvScrollSpeed);
-
-        slot.renderer.SetPropertyBlock(propertyBlock);
     }
 
-    TrailSlot AcquireSlot()
+    static float Now(SlashTrailProfile p) =>
+        p != null && p.useUnscaledTime ? Time.unscaledTime : Time.time;
+
+    static Vector3 GetBase(Slot s, int i) => s.smoothBases[Mathf.Clamp(i, 0, s.count - 1)];
+    static Vector3 GetTip(Slot s, int i) => s.smoothTips[Mathf.Clamp(i, 0, s.count - 1)];
+
+    static bool IsFinite(float v) => !float.IsNaN(v) && !float.IsInfinity(v);
+    static bool IsFinite(Vector3 v) => IsFinite(v.x) && IsFinite(v.y) && IsFinite(v.z);
+
+
+
+    /// <summary>
+    /// Guards the mesh write: a single NaN vertex makes the renderer's world AABB invalid,
+    /// which URP reports as 'Invalid AABB a' plus the IsFinite(distanceForSort /
+    /// distanceAlongView) assertions while the scene view culls the object.
+    /// </summary>
+    static bool VerticesAreFinite(Vector3[] vertices, int count)
     {
-        for (int i = 0; i < slots.Length; i++)
-        {
-            if (!slots[i].occupied)
-                return slots[i];
-        }
+        int limit = Mathf.Min(count, vertices.Length);
+        for (int i = 0; i < limit; i++)
+            if (!IsFinite(vertices[i])) return false;
+        return true;
+    }
 
-        // Expand the pool if needed, up to eight simultaneous trails.
-        int oldLength = slots.Length;
+    Slot AcquireSlot()
+    {
+        foreach (Slot s in slots) if (!s.occupied) return s;
+        EnsurePool(Mathf.Min(8, slots.Length + 1));
+        foreach (Slot s in slots) if (!s.occupied) return s;
 
-        EnsurePool(Mathf.Min(8, oldLength + 1));
-
-        for (int i = 0; i < slots.Length; i++)
-        {
-            if (!slots[i].occupied)
-                return slots[i];
-        }
-
-        // Never overwrite an actively emitting slash.
-        // If necessary, reuse the oldest trail that has already ended.
         int oldest = -1;
         float oldestTime = float.PositiveInfinity;
-
         for (int i = 0; i < slots.Length; i++)
-        {
-            if (!slots[i].emitting &&
-                slots[i].endedAt < oldestTime)
-            {
-                oldest = i;
-                oldestTime = slots[i].endedAt;
-            }
-        }
+            if (!slots[i].emitting && slots[i].endedAt < oldestTime)
+            { oldest = i; oldestTime = slots[i].endedAt; }
 
-        if (oldest >= 0)
-        {
-            ResetSlot(slots[oldest]);
-            return slots[oldest];
-        }
-
-        Debug.LogWarning(
-            $"{name}: slash trail pool is full. " +
-            "Increase initialPoolSize or reduce overlapping slashes.",
-            this);
-
+        if (oldest >= 0) { ResetSlot(slots[oldest]); return slots[oldest]; }
+        Debug.LogWarning($"{name}: slash trail pool is full; increase Initial Pool Size.", this);
         return null;
     }
 
-    void EnsurePool(int requestedCount)
+    void EnsurePool(int count)
     {
-        if (slots == null)
-            slots = Array.Empty<TrailSlot>();
+        if (slots == null) slots = Array.Empty<Slot>();
+        count = Mathf.Clamp(count, 1, 8);
+        if (slots.Length >= count) return;
 
-        requestedCount = Mathf.Clamp(requestedCount, 1, 8);
-
-        if (slots.Length >= requestedCount)
-            return;
-
-        TrailSlot[] expanded = new TrailSlot[requestedCount];
-
+        Slot[] expanded = new Slot[count];
         Array.Copy(slots, expanded, slots.Length);
-
-        for (int i = slots.Length; i < expanded.Length; i++)
-            expanded[i] = CreateSlot(i);
-
+        for (int i = slots.Length; i < expanded.Length; i++) expanded[i] = CreateSlot(i);
         slots = expanded;
+        EnsureMaterial();
     }
 
-    TrailSlot CreateSlot(int index)
+    Slot CreateSlot(int index)
     {
         int capacity = Mathf.Clamp(poolMaxSamples, 8, 96);
-
-        GameObject go = new GameObject(
-            $"Pooled Slash Ribbon {index}");
-
-        // The mesh vertices are world-space coordinates.
-        // An identity world transform ensures the trail stays in place
-        // when the character moves after the slash has ended.
+        int pairs = (capacity - 1) * Mathf.Max(2, subdivisionsPerSample) + 1;
+        GameObject go = new GameObject($"Pooled Slash Ribbon {index}");
+        // Vertices are world-space, so keep the renderer at the world origin.
         go.transform.SetParent(null, false);
-        go.transform.position = Vector3.zero;
-        go.transform.rotation = Quaternion.identity;
+        go.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
         go.transform.localScale = Vector3.one;
 
-        MeshFilter filter = go.AddComponent<MeshFilter>();
-        MeshRenderer renderer = go.AddComponent<MeshRenderer>();
-
-        Mesh mesh = new Mesh
-        {
-            name = $"Slash Ribbon Mesh {index}"
-        };
-
+        Mesh mesh = new Mesh { name = $"Slash Ribbon Mesh {index}" };
         mesh.MarkDynamic();
-        filter.sharedMesh = mesh;
-
-        renderer.sharedMaterial =
-            ribbonMaterial != null
-                ? ribbonMaterial
-                : runtimeMaterial;
-
-        renderer.shadowCastingMode = ShadowCastingMode.Off;
-        renderer.receiveShadows = false;
-        renderer.lightProbeUsage = LightProbeUsage.Off;
-        renderer.reflectionProbeUsage = ReflectionProbeUsage.Off;
-        renderer.enabled = false;
-
+        go.AddComponent<MeshFilter>().sharedMesh = mesh;
+        MeshRenderer r = go.AddComponent<MeshRenderer>();
+        r.shadowCastingMode = ShadowCastingMode.Off;
+        r.receiveShadows = false;
+        r.lightProbeUsage = LightProbeUsage.Off;
+        r.reflectionProbeUsage = ReflectionProbeUsage.Off;
+        r.enabled = false;
         go.SetActive(false);
 
-        return new TrailSlot
-        {
-            gameObject = go,
-            mesh = mesh,
-            renderer = renderer,
-
-            vertices = new Vector3[capacity * 2],
-            uvs = new Vector2[capacity * 2],
-            colors = new Color[capacity * 2],
-            triangles = new int[(capacity - 1) * 12],
-
-            bases = new Vector3[capacity],
-            tips = new Vector3[capacity],
-            sampleTimes = new float[capacity]
+        return new Slot {
+            go = go, mesh = mesh, renderer = r,
+            bases = new Vector3[capacity], tips = new Vector3[capacity], times = new float[capacity],
+            smoothBases = new Vector3[capacity], smoothTips = new Vector3[capacity],
+            vertices = new Vector3[pairs * 2], uvs = new Vector2[pairs * 2],
+            colors = new Color[pairs * 2], triangles = new int[(pairs - 1) * 12]
         };
     }
 
     void EnsureMaterial()
     {
-        if (ribbonMaterial == null &&
-            runtimeMaterial == null)
+        if (ribbonMaterial == null && runtimeMaterial == null)
         {
             Shader shader = Shader.Find(shaderName);
+            if (shader == null) shader = Shader.Find("Universal Render Pipeline/Particles/Unlit");
+            if (shader == null) shader = Shader.Find("Sprites/Default");
+            if (shader == null) { Debug.LogError($"{name}: no slash shader found.", this); return; }
 
-            if (shader == null)
-                shader = Shader.Find(
-                    "Universal Render Pipeline/Particles/Unlit");
-
-            if (shader == null)
-                shader = Shader.Find("Sprites/Default");
-
-            if (shader == null)
-            {
-                Debug.LogError(
-                    $"{name}: no slash shader found. " +
-                    $"Assign a material or include '{shaderName}'.",
-                    this);
-
-                return;
-            }
-
-            runtimeMaterial = new Material(shader)
-            {
-                name = "Runtime Procedural Slash Additive"
-            };
-
-            if (runtimeMaterial.HasProperty("_BaseColor"))
-                runtimeMaterial.SetColor("_BaseColor", Color.white);
-
-            if (runtimeMaterial.HasProperty("_Color"))
-                runtimeMaterial.SetColor("_Color", Color.white);
+            runtimeMaterial = new Material(shader) { name = "Runtime Procedural Slash Additive" };
+            if (runtimeMaterial.HasProperty("_BaseColor")) runtimeMaterial.SetColor("_BaseColor", Color.white);
+            if (runtimeMaterial.HasProperty("_Color")) runtimeMaterial.SetColor("_Color", Color.white);
         }
 
-        Material chosen = ribbonMaterial != null
-            ? ribbonMaterial
-            : runtimeMaterial;
-
-        if (slots == null)
-            return;
-
-        for (int i = 0; i < slots.Length; i++)
-        {
-            if (slots[i] != null &&
-                slots[i].renderer != null)
-            {
-                slots[i].renderer.sharedMaterial = chosen;
-            }
-        }
+        Material chosen = ribbonMaterial != null ? ribbonMaterial : runtimeMaterial;
+        if (slots != null)
+            foreach (Slot s in slots)
+                if (s != null && s.renderer != null) s.renderer.sharedMaterial = chosen;
     }
 
-    static float Now(SlashTrailProfile profile)
+    void ResetSlot(Slot s)
     {
-        return profile != null && profile.useUnscaledTime
-            ? Time.unscaledTime
-            : Time.time;
+        if (s == null) return;
+        s.count = 0;
+        s.emitting = s.occupied = false;
+        s.bladeBase = s.bladeTip = null;
+        s.profile = null;
+        if (s.mesh != null) s.mesh.Clear(false);
+        if (s.renderer != null) s.renderer.enabled = false;
+        if (s.go != null) s.go.SetActive(false);
     }
 
-    void ResetSlot(TrailSlot slot)
-    {
-        if (slot == null)
-            return;
-
-        slot.count = 0;
-        slot.emitting = false;
-        slot.occupied = false;
-
-        slot.bladeBase = null;
-        slot.bladeTip = null;
-        slot.profile = null;
-
-        if (slot.mesh != null)
-            slot.mesh.Clear(false);
-
-        if (slot.renderer != null)
-            slot.renderer.enabled = false;
-
-        if (slot.gameObject != null)
-            slot.gameObject.SetActive(false);
-    }
-
-    void OnDisable()
-    {
-        CancelAndClear();
-    }
+    void OnDisable() => CancelAndClear();
 
     void OnDestroy()
     {
         if (slots != null)
-        {
-            for (int i = 0; i < slots.Length; i++)
+            foreach (Slot s in slots)
             {
-                if (slots[i] == null)
-                    continue;
-
-                if (slots[i].mesh != null)
-                    Destroy(slots[i].mesh);
-
-                if (slots[i].gameObject != null)
-                    Destroy(slots[i].gameObject);
+                if (s == null) continue;
+                if (s.mesh != null) Destroy(s.mesh);
+                if (s.go != null) Destroy(s.go);
             }
-        }
-
-        if (runtimeMaterial != null)
-            Destroy(runtimeMaterial);
+        if (runtimeMaterial != null) Destroy(runtimeMaterial);
     }
 }

@@ -1,5 +1,24 @@
 {
   "dependencies": {
+    "com.ramenvr.aura-unity": {
+      "version": "https://github.com/ramenvr/AuraForUnityPlugin.git",
+      "depth": 0,
+      "source": "git",
+      "dependencies": {
+        "com.unity.inputsystem": "1.1.1",
+        "com.unity.cloud.gltfast": "6.12.1"
+      },
+      "hash": "f7786a8ecbff7d7d427d84e36bb0235e1432d529"
+    },
+    "com.ramenvr.autopilot": {
+      "version": "https://github.com/ramenvr/autopilot.git?path=/plugin/unity/com.ramenvr.autopilot#9e0fbb0f2a5ae18d68d1f1f5d6ec17aceb15a1d5",
+      "depth": 0,
+      "source": "git",
+      "dependencies": {
+        "com.unity.nuget.mono-cecil": "1.11.6"
+      },
+      "hash": "9e0fbb0f2a5ae18d68d1f1f5d6ec17aceb15a1d5"
+    },
     "com.unity.2d.sprite": {
       "version": "1.0.0",
       "depth": 1,

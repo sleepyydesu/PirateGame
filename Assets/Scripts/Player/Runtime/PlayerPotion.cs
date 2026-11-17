@@ -31,6 +31,8 @@ namespace PirateGame.PlayerV2
         public UnityEvent onDrinkStarted = new UnityEvent();
         public UnityEvent onSip = new UnityEvent();
         public UnityEvent onChargesChanged = new UnityEvent();
+        [Tooltip("Raised when the player presses drink with an empty flask, so the HUD can shout.")]
+        public UnityEvent onEmptyAttempt = new UnityEvent();
 
         private Health health;
         private bool drinking, sipCommitted, startNotified;
@@ -135,6 +137,16 @@ namespace PirateGame.PlayerV2
         {
             remainingCharges = maximumCharges;
             onChargesChanged.Invoke();
+        }
+
+        /// <summary>
+        /// Called by PlayerCombat when a drink press could not be honoured. Only reports when
+        /// the flask itself is dry; a full-health press is not an empty flask.
+        /// </summary>
+        public void NotifyEmptyAttempt()
+        {
+            if (remainingCharges > 0) return;
+            onEmptyAttempt.Invoke();
         }
 
         private void OnDisable() { EndDrink(); }
