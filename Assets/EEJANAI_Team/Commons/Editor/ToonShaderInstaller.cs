@@ -1,3 +1,6 @@
+// PirateGame: disabled. UTS 0.11.0-preview fails to compile on URP 17.5 and no project material uses it.
+// Add ENABLE_EEJANAI_TOON_INSTALLER to Scripting Define Symbols to re-enable.
+#if ENABLE_EEJANAI_TOON_INSTALLER
 using UnityEditor;
 using UnityEditor.PackageManager;
 using UnityEditor.PackageManager.Requests;
@@ -59,3 +62,4 @@ namespace EEjanaiTeam
     }
 
 }
+#endif

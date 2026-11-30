@@ -169,6 +169,7 @@ namespace PirateGame.Quests
             outline.effectDistance = new Vector2(1f, -1f);
 
             var btn = bg.gameObject.AddComponent<Button>();
+            UIClickSounds.Attach(btn); // click sound on code-built buttons (dialogue, shop, quest log…)
             var colors = btn.colors;
             colors.normalColor = Color.white;
             colors.highlightedColor = new Color(1.25f, 1.2f, 1.05f);

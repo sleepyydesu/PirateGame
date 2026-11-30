@@ -15,10 +15,10 @@ TagManager:
   - 
   - Player
   - Enemy
-  - 
-  - 
-  - 
-  - 
+  - Volcano
+  - WorldSolid
+  - PlayerHurtBox
+  - BossBody
   - 
   - 
   - 

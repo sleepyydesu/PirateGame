@@ -1,0 +1,506 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &3468528814604029099
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 2443397368347704111}
+  - component: {fileID: 6700954394481530596}
+  - component: {fileID: 2855697144417196788}
+  - component: {fileID: 2258348644733938712}
+  - component: {fileID: 2314725852979814955}
+  - component: {fileID: 2203763421406515649}
+  - component: {fileID: 133872294677504270}
+  - component: {fileID: 4439620652510125149}
+  - component: {fileID: 5133287251859410166}
+  - component: {fileID: 3548860285441200033}
+  m_Layer: 0
+  m_Name: ThirdPersonCamera 1
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &2443397368347704111
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3468528814604029099}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0.09550479, y: -0.000000007416525, z: 7.115662e-10, w: 0.99542904}
+  m_LocalPosition: {x: 5.1, y: 3.0835285, z: -5.5185847}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &6700954394481530596
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3468528814604029099}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f9dfa5b682dcd46bda6128250e975f58, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.Cinemachine::Unity.Cinemachine.CinemachineCamera
+  Priority:
+    Enabled: 0
+    m_Value: 0
+  OutputChannel: 1
+  StandbyUpdate: 2
+  m_StreamingVersion: 20241001
+  m_LegacyPriority: 0
+  Target:
+    TrackingTarget: {fileID: 0}
+    LookAtTarget: {fileID: 0}
+    CustomLookAtTarget: 0
+  Lens:
+    FieldOfView: 60
+    OrthographicSize: 5
+    NearClipPlane: 0.3
+    FarClipPlane: 1000
+    Dutch: 0
+    ModeOverride: 0
+    PhysicalProperties:
+      GateFit: 2
+      SensorSize: {x: 21.946, y: 16.002}
+      LensShift: {x: 0, y: 0}
+      FocusDistance: 10
+      Iso: 200
+      ShutterSpeed: 0.005
+      Aperture: 16
+      BladeCount: 5
+      Curvature: {x: 2, y: 11}
+      BarrelClipping: 0.25
+      Anamorphism: 0
+  BlendHint: 0
+--- !u!114 &2855697144417196788
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3468528814604029099}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3b5d7c088409d9a40b7b09aa707777f8, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.Cinemachine::Unity.Cinemachine.CinemachineOrbitalFollow
+  TargetOffset: {x: 0, y: 1.08, z: 0}
+  TrackerSettings:
+    BindingMode: 4
+    PositionDamping: {x: 1, y: 1, z: 1}
+    AngularDampingMode: 0
+    RotationDamping: {x: 1, y: 1, z: 1}
+    QuaternionDamping: 1
+  OrbitStyle: 0
+  Radius: 5
+  Orbits:
+    Top:
+      Radius: 2
+      Height: 5
+    Center:
+      Radius: 4
+      Height: 2.25
+    Bottom:
+      Radius: 2.5
+      Height: 0.1
+    SplineCurvature: 0.5
+  RecenteringTarget: 2
+  HorizontalAxis:
+    Value: 0
+    Center: 0
+    Range: {x: -180, y: 180}
+    Wrap: 1
+    Recentering:
+      Enabled: 0
+      Wait: 1
+      Time: 2
+    Restrictions: 0
+  VerticalAxis:
+    Value: 17.5
+    Center: 17.5
+    Range: {x: 0, y: 45}
+    Wrap: 0
+    Recentering:
+      Enabled: 0
+      Wait: 1
+      Time: 2
+    Restrictions: 0
+  RadialAxis:
+    Value: 1
+    Center: 1
+    Range: {x: 1, y: 1}
+    Wrap: 0
+    Recentering:
+      Enabled: 0
+      Wait: 1
+      Time: 2
+    Restrictions: 0
+--- !u!114 &2258348644733938712
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3468528814604029099}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f38bda98361e1de48a4ca2bd86ea3c17, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.Cinemachine::Unity.Cinemachine.CinemachineRotationComposer
+  Composition:
+    ScreenPosition: {x: 0, y: 0}
+    DeadZone:
+      Enabled: 0
+      Size: {x: 0.2, y: 0.2}
+    HardLimits:
+      Enabled: 0
+      Size: {x: 0.8, y: 0.8}
+      Offset: {x: 0, y: 0}
+  CenterOnActivate: 1
+  TargetOffset: {x: 0, y: 1.66, z: 0}
+  Damping: {x: 0.5, y: 0.5}
+  Lookahead:
+    Enabled: 0
+    Time: 0
+    Smoothing: 0
+    IgnoreY: 0
+--- !u!114 &2314725852979814955
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3468528814604029099}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 68bb026fafb42b14791938953eaace77, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.Cinemachine::Unity.Cinemachine.CinemachineBasicMultiChannelPerlin
+  NoiseProfile: {fileID: 11400000, guid: 69ce8388f6785dd4c8c39915efece2f4, type: 2}
+  PivotOffset: {x: 0, y: 0, z: 0}
+  AmplitudeGain: 0
+  FrequencyGain: 0
+  m_NoiseOffsets: {x: 0, y: 0, z: 0}
+--- !u!114 &2203763421406515649
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3468528814604029099}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 89875cdc57c54474a8a74efd9b2a3b5d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.Cinemachine::Unity.Cinemachine.CinemachineInputAxisController
+  ScanRecursively: 1
+  SuppressInputWhileBlending: 1
+  IgnoreTimeScale: 0
+  m_ControllerManager:
+    Controllers:
+    - Name: Look Orbit X
+      Owner: {fileID: 2855697144417196788}
+      Enabled: 1
+      Input:
+        InputAction: {fileID: 2530922980694003090, guid: 4e20983afeb766841938e0128509735e, type: 3}
+        Gain: 5
+        CancelDeltaTime: 0
+      InputValue: 0
+      Driver:
+        AccelTime: 0
+        DecelTime: 0
+    - Name: Look Orbit Y
+      Owner: {fileID: 2855697144417196788}
+      Enabled: 1
+      Input:
+        InputAction: {fileID: 2530922980694003090, guid: 4e20983afeb766841938e0128509735e, type: 3}
+        Gain: -5
+        CancelDeltaTime: 0
+      InputValue: 0
+      Driver:
+        AccelTime: 0
+        DecelTime: 0
+    - Name: Orbit Scale
+      Owner: {fileID: 2855697144417196788}
+      Enabled: 1
+      Input:
+        InputAction: {fileID: 0}
+        Gain: 1
+        CancelDeltaTime: 0
+      InputValue: 0
+      Driver:
+        AccelTime: 0
+        DecelTime: 0
+  PlayerIndex: -1
+  AutoEnableInputs: 1
+--- !u!114 &133872294677504270
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3468528814604029099}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4fc4858332d5bed40807d3ef906a3e39, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ThirdPersonCameraController
+  playerInput: {fileID: 0}
+  hero: {fileID: 0}
+  outputCamera: {fileID: 0}
+  inputController: {fileID: 2203763421406515649}
+  lookActionPath: CameraControls/Look
+  zoomActionName: MouseZoom
+  lockOnActionName: LockOn
+  switchTargetActionName: SwitchTarget
+  useFallbackInput: 1
+  mouseFlickThreshold: 140
+  switchLeftKey: 0
+  switchRightKey: 0
+  gamepadZoomWithDpad: 0
+  lockCursorOnStart: 1
+  zoomSpeed: 2
+  zoomLerpSpeed: 10
+  minDistance: 3
+  maxDistance: 15
+  hardMaxDistance: 18
+  absoluteMinRadius: 1.4
+  distanceSmoothTime: 0.18
+  profiles:
+  - id: 0
+    distance: 4.3
+    pivotHeight: 1.28
+    lookHeight: 1.62
+    pitch: 9
+    pitchMin: -12
+    pitchMax: 62
+    fov: 58
+    followDamping: {x: 0.05, y: 0.22, z: 0.05}
+    aimDamping: {x: 0.13, y: 0.16}
+    screenPosition: {x: 0.02, y: 0.04}
+    autoAlign: 1
+    zoomInfluence: 1
+    threatBias: 0
+    lockFocusBias: 0.4
+    blendTime: 0.55
+  - id: 1
+    distance: 4.6
+    pivotHeight: 1.28
+    lookHeight: 1.58
+    pitch: 8
+    pitchMin: -8
+    pitchMax: 46
+    fov: 60
+    followDamping: {x: 0.06, y: 0.22, z: 0.06}
+    aimDamping: {x: 0.12, y: 0.16}
+    screenPosition: {x: 0.03, y: 0.04}
+    autoAlign: 0.2
+    zoomInfluence: 0.8
+    threatBias: 0.2
+    lockFocusBias: 0.4
+    blendTime: 0.6
+  - id: 2
+    distance: 4.1
+    pivotHeight: 1.3
+    lookHeight: 1.55
+    pitch: 8
+    pitchMin: -6
+    pitchMax: 36
+    fov: 56
+    followDamping: {x: 0.04, y: 0.18, z: 0.04}
+    aimDamping: {x: 0.09, y: 0.12}
+    screenPosition: {x: 0.07, y: 0.02}
+    autoAlign: 0
+    zoomInfluence: 0.3
+    threatBias: 0
+    lockFocusBias: 0.42
+    blendTime: 0.35
+  - id: 3
+    distance: 5.3
+    pivotHeight: 1.32
+    lookHeight: 1.68
+    pitch: 10
+    pitchMin: -5
+    pitchMax: 40
+    fov: 58
+    followDamping: {x: 0.05, y: 0.2, z: 0.05}
+    aimDamping: {x: 0.1, y: 0.14}
+    screenPosition: {x: 0.05, y: 0.03}
+    autoAlign: 0
+    zoomInfluence: 0.25
+    threatBias: 0
+    lockFocusBias: 0.5
+    blendTime: 0.5
+  - id: 4
+    distance: 3.1
+    pivotHeight: 1.26
+    lookHeight: 1.56
+    pitch: 8
+    pitchMin: -6
+    pitchMax: 40
+    fov: 66
+    followDamping: {x: 0.04, y: 0.18, z: 0.04}
+    aimDamping: {x: 0.1, y: 0.14}
+    screenPosition: {x: 0.02, y: 0.03}
+    autoAlign: 0.6
+    zoomInfluence: 0.2
+    threatBias: 0.1
+    lockFocusBias: 0.4
+    blendTime: 0.45
+  - id: 5
+    distance: 6.2
+    pivotHeight: 1.05
+    lookHeight: 1.05
+    pitch: 20
+    pitchMin: 6
+    pitchMax: 42
+    fov: 50
+    followDamping: {x: 0.8, y: 0.8, z: 0.8}
+    aimDamping: {x: 0.8, y: 0.8}
+    screenPosition: {x: 0, y: 0.1}
+    autoAlign: 0
+    zoomInfluence: 0
+    threatBias: 0
+    lockFocusBias: 0
+    blendTime: 1.8
+  autoAlignDelay: 0.9
+  autoAlignMinSpeed: 0.6
+  autoAlignStrength: 1.2
+  autoAlignMaxDegPerSecond: 90
+  autoAlignFullAngle: 100
+  autoAlignZeroAngle: 165
+  idleAlignToFacing: 1
+  idleAlignDelay: 3.5
+  idleAlignStrength: 0.6
+  autoPitchRecenter: 1
+  pitchRecenterDelay: 2
+  pitchRecenterStrength: 0.6
+  walkSpeedReference: 5
+  sprintSpeedReference: 8
+  sprintFovBoost: 6
+  lookaheadMeters: 0.45
+  airVerticalDamping: 0.75
+  teleportDistance: 8
+  lockBlendTime: 0.6
+  lockAcquireYawTime: 0.35
+  lockYawTime: 0.1
+  lockAcquireMaxYawSpeed: 300
+  lockMaxYawSpeed: 480
+  lockShoulderYaw: -7
+  lockPitchTime: 0.22
+  lockPitchFollow: 0.75
+  pitchPerExtraMeter: 2
+  sizeDistancePerMeter: 1.1
+  separationStart: 4
+  separationDistancePerMeter: 0.22
+  maxLockExtraDistance: 6
+  tightLockDistanceScale: 0.72
+  focusSmoothSwitch: 0.22
+  focusSmoothSteady: 0.1
+  crowdRadius: 8
+  crowdBias: 0.12
+  containmentMarginX: 0.12
+  containmentMarginY: 0.14
+  containmentMaxExtra: 4
+  containmentGrowTime: 0.25
+  containmentShrinkTime: 1.2
+  combatEnterRadius: 12
+  combatExitRadius: 16
+  combatGraceSeconds: 2
+  threatMaxOffset: 2.2
+  staggerPullBack: 0.9
+  staggerFocusBoost: 0.18
+  probeInterval: 0.1
+  tightProbeRadius: 3.5
+  ceilingProbe: 3
+  tightOpennessOpen: 0.62
+  tightOpennessClosed: 0.32
+  tightCeilingFree: 4.5
+  tightCeilingLow: 2.6
+  tightEnter: 0.6
+  tightExit: 0.35
+  allowLockLook: 1
+  maxLockYawOffset: 25
+  maxLockPitchOffset: 10
+  lockLookSensitivity: 0.1
+  deathOrbitDegPerSecond: 4
+  hitFovPunch: 4
+  dodgeFovPunch: 2
+--- !u!114 &4439620652510125149
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3468528814604029099}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 98339903359854f47a4461afbc2aa17a, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::CameraShake
+  shakeAmplitude: 1
+  shakeFrequency: 2
+  shakeDuration: 0.2
+  maxAmplitude: 2.5
+  intensityScale: 1
+  maxSimultaneous: 8
+  useUnscaledTime: 1
+  positionPerAmplitude: 0.04
+  rotationPerAmplitude: 0.8
+  noiseRate: 10
+--- !u!114 &5133287251859410166
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3468528814604029099}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ab5d4ae6609d34b419c4a35226c4fdea, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::PirateGame.Cameras.CameraLockOn
+  targetLayers:
+    serializedVersion: 2
+    m_Bits: 8704
+  occluderLayers:
+    serializedVersion: 2
+    m_Bits: 3079
+  acquireDistance: 22
+  acquireHalfAngle: 100
+  behindAcquireDistance: 5
+  distanceWeight: 2.5
+  bossScoreBonus: 25
+  releaseDistance: 32
+  occlusionReleaseTime: 1.6
+  deathHoldTime: 0.7
+  deathRetargetRadius: 12
+  eyeHeight: 1.5
+  switchMinAngle: 4
+  switchCooldown: 0.35
+  autoRegisterTargets: 1
+  scanRadius: 35
+  scanInterval: 0.3
+--- !u!114 &3548860285441200033
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3468528814604029099}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8ec2b7f9b75400c49b6f02f0aeeca6c9, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::LockDebug

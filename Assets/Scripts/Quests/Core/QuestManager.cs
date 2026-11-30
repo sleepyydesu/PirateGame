@@ -23,6 +23,10 @@ namespace PirateGame.Quests
         [SerializeField] private List<string> startingFlags = new List<string>();
         [SerializeField] private bool verboseLogging = true;
 
+        [Tooltip("Completing a quest saves the whole game (after its rewards are granted), like resting " +
+                 "without moving the respawn point. Dying afterwards only loses what was earned after the completion.")]
+        [SerializeField] private bool autoSaveOnQuestComplete = true;
+
         private class QuestRuntime
         {
             public QuestDefinition def;
@@ -69,13 +73,83 @@ namespace PirateGame.Quests
             Instance = this;
 
             foreach (QuestDefinition q in quests.ToList()) Register(q);
-            foreach (string f in startingFlags) if (!string.IsNullOrEmpty(f)) flags.Add(f);
+            RestoreFlagsFromSave();
+
+            // Quest progress is written at torches / boss kills only; dying reverts to that.
+            SaveSystem.BeforeSave += CaptureToSave;
         }
 
         private void OnDestroy()
         {
-            if (Instance == this) Instance = null;
+            if (Instance == this)
+            {
+                Instance = null;
+                // Carry unsaved quest state across a normal scene change — but not when the player died.
+                if (SaveSystem.ShouldCaptureOnUnload) CaptureToSave(SaveSystem.Data);
+            }
             if (PlayerInventory.Instance != null) PlayerInventory.Instance.Changed -= CheckItemGuards;
+            SaveSystem.BeforeSave -= CaptureToSave;
+        }
+
+        // ---- save / load ----------------------------------------------------------------
+
+        private void RestoreFlagsFromSave()
+        {
+            QuestSaveData save = SaveSystem.Data.quests;
+            if (!save.hasData)
+            {
+                foreach (string f in startingFlags) if (!string.IsNullOrEmpty(f)) flags.Add(f);
+                return;
+            }
+
+            // Starting flags were captured into the first save, so the save alone is the truth
+            // (a starting flag that was cleared during play stays cleared).
+            flags.Clear();
+            foreach (string f in save.flags) if (!string.IsNullOrEmpty(f)) flags.Add(f);
+
+            if (!string.IsNullOrEmpty(save.trackedQuestId))
+            {
+                QuestDefinition tracked = quests.FirstOrDefault(q => q != null && q.Id == save.trackedQuestId);
+                if (tracked != null && GetStatus(tracked) == QuestStatus.Active) TrackedQuest = tracked;
+            }
+        }
+
+        private static void RestoreRuntime(QuestRuntime r)
+        {
+            QuestSaveData save = SaveSystem.Data.quests;
+            if (!save.hasData) return;
+            QuestSaveEntry e = save.entries.Find(x => x.id == r.def.Id);
+            if (e == null) return;
+
+            r.status = Enum.IsDefined(typeof(QuestStatus), e.status) ? (QuestStatus)e.status : QuestStatus.Locked;
+            r.stageIndex = Mathf.Clamp(e.stageIndex, -1, r.def.stages.Count - 1);
+            r.progress = Mathf.Max(0, e.progress);
+            r.chosenReward = e.chosenReward;
+        }
+
+        private void CaptureToSave(SaveData data)
+        {
+            QuestSaveData save = data.quests;
+            save.hasData = true;
+
+            // Update only this manager's quests; entries for quests owned by other scenes are kept.
+            foreach (QuestRuntime r in runtimes.Values)
+            {
+                if (r.def == null) continue;
+                QuestSaveEntry e = save.entries.Find(x => x.id == r.def.Id);
+                if (e == null)
+                {
+                    e = new QuestSaveEntry { id = r.def.Id };
+                    save.entries.Add(e);
+                }
+                e.status = (int)r.status;
+                e.stageIndex = r.stageIndex;
+                e.progress = r.progress;
+                e.chosenReward = r.chosenReward;
+            }
+
+            save.flags = new List<string>(flags);
+            save.trackedQuestId = TrackedQuest != null ? TrackedQuest.Id : "";
         }
 
         private void Start()
@@ -88,7 +162,9 @@ namespace PirateGame.Quests
         public void Register(QuestDefinition q)
         {
             if (q == null || runtimes.ContainsKey(q)) return;
-            runtimes[q] = new QuestRuntime { def = q };
+            var runtime = new QuestRuntime { def = q };
+            RestoreRuntime(runtime);
+            runtimes[q] = runtime;
             if (!quests.Contains(q)) quests.Add(q);
         }
 
@@ -315,6 +391,11 @@ namespace PirateGame.Quests
             if (TrackedQuest == q) Track(WithStatus(QuestStatus.Active).FirstOrDefault());
             EvaluateLocks();
             NotifyChanged();
+
+            // Auto-save: the completed quest, its rewards and everything else earned up to this
+            // moment survive a later death. Progress made after this point still needs a torch.
+            if (autoSaveOnQuestComplete && !SaveSystem.IsDiscardingUnsaved)
+                SaveSystem.Save();
             return true;
         }
 
